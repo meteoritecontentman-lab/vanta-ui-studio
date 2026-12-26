@@ -491,7 +491,7 @@ function openDocsModal() {
       <h3>Variables & binding</h3>
       <p>Open <b>Window → Variables</b> and add entries. A variable has a name (Lua identifier), a type (<code>bool</code>, <code>number</code>, <code>string</code>, <code>Color3</code>, <code>KeyCode</code>), a default and a note. Select an element → <b>Binding &amp; events</b> → pick the variable. At runtime the control initialises from <code>Win.Config.name</code> and writes every change back into it.</p>
       <pre>Win:On("el_ab12cd", "Changed", function(value)
-    print("aimbot_fov is now", value)
+    print("ui_scale is now", value)
 end)</pre>
       <h3>Animations & keyframes</h3>
       <ul>
@@ -515,7 +515,7 @@ end)</pre>
         <li><code>Ctrl/Cmd + Z</code> undo · <code>Shift + Ctrl/Cmd + Z</code> redo · <code>Ctrl/Cmd + S</code> save project JSON · <code>Ctrl/Cmd + E</code> export</li>
         <li><code>Delete</code> removes the selected element · arrow keys nudge the selected element up/down in the flow · <code>Esc</code> leaves preview or closes a dialog</li>
       </ul>
-      <div class="doc-call">Your project autosaves to this browser’s localStorage after every change. Use <b>Save .json</b> (top bar) for a portable backup — or to move the project to another machine.</div>
+      <div class="doc-call">Vanta builds the <b>interface</b> only. The exported <code>main.lua</code> gives every control an empty handler stub; the library never contains game logic. Your project autosaves to this browser’s localStorage after every change — use <b>Save .json</b> for a portable backup.</div>
       <h3>Runtime notes</h3>
       <ul>
         <li>The exported library is <b>VantaUI.lua</b>, a self-contained Luau runtime (~1800 lines): it builds a ScreenGui (via <code>gethui()</code> with CoreGui / PlayerGui fallbacks), lays out elements, applies themes, tweens animations, plays sounds and exposes the API in the README.</li>

@@ -144,7 +144,7 @@ export const COMPONENTS = {
   button: {
     type: 'button', name: 'Button', group: 'Controls', icon: 'pointer',
     hint: 'Clickable action with ripple, glow and click sound.',
-    defaults: { label: 'Execute', icon: 'zap', desc: '', variant: 'accent' },
+    defaults: { label: 'Continue', icon: 'zap', desc: '', variant: 'accent' },
     schema: [
       { key: 'label', label: 'Label', kind: 'text' },
       { key: 'desc', label: 'Sub-label', kind: 'text' },
@@ -166,7 +166,7 @@ export const COMPONENTS = {
   slider: {
     type: 'slider', name: 'Slider', group: 'Controls', icon: 'sliders',
     hint: 'Numeric range with live value readout.',
-    defaults: { label: 'Field of view', min: 0, max: 120, step: 1, default: 70, suffix: '°', decimals: 0, icon: '' },
+    defaults: { label: 'Volume', min: 0, max: 100, step: 1, default: 50, suffix: '%', decimals: 0, icon: '' },
     schema: [
       { key: 'label', label: 'Label', kind: 'text' },
       { key: 'min', label: 'Minimum', kind: 'number', step: 1 },
@@ -181,7 +181,7 @@ export const COMPONENTS = {
   dropdown: {
     type: 'dropdown', name: 'Dropdown', group: 'Controls', icon: 'chevron',
     hint: 'Pick one option from a list; optional search box.',
-    defaults: { label: 'Aimbot mode', options: ['Silent', 'Assist', 'Legit', 'Off'], default: 'Silent', search: false, icon: '' },
+    defaults: { label: 'Select option', options: ['Option A', 'Option B', 'Option C'], default: 'Option A', search: false, icon: '' },
     schema: [
       { key: 'label', label: 'Label', kind: 'text' },
       { key: 'options', label: 'Options (one per line)', kind: 'lines' },
@@ -204,7 +204,7 @@ export const COMPONENTS = {
   input: {
     type: 'input', name: 'Text Input', group: 'Inputs', icon: 'type',
     hint: 'Single-line text box.',
-    defaults: { label: 'Player name', placeholder: 'Type a username...', default: '', clearOnFocus: false, icon: '' },
+    defaults: { label: 'Display name', placeholder: 'Type a name...', default: '', clearOnFocus: false, icon: '' },
     schema: [
       { key: 'label', label: 'Label', kind: 'text' },
       { key: 'placeholder', label: 'Placeholder', kind: 'text' },

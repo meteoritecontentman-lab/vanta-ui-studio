@@ -1,8 +1,10 @@
 # Vanta Studio — Roblox UI Library Designer
 
-A browser-based studio for building **Roblox script-hub interfaces** — the kind of menu you see behind Rayfield, Fluent, Linoria, Neverlose, Gamesense, Luna, Obsidian and dozens more. Compose the window visually, animate it with real keyframes, bind variables, then export a complete, hostable bundle: a Luau runtime library, your UI converted to Luau, a loader with event stubs, a landing page and a README that walks you through hosting it online.
+A browser-based studio for building **Roblox user interfaces** — the menu layer script hubs use, in the visual styles popularised by Rayfield, Fluent, Linoria, Neverlose, Gamesense, Luna, Obsidian and dozens more. Compose the window visually, animate it with real keyframes, bind variables, then export a complete, hostable bundle: a Luau UI runtime, your design converted to Luau, a loader with event stubs, a landing page and a README that walks you through hosting it online.
 
-Everything runs in the browser. No accounts, no server, no build step — it is a static site ready for GitHub Pages.
+**UI only.** Vanta designs and exports interface code — windows, tabs, controls, animations, sounds, notifications and config state. It does not generate game logic: `main.lua` ships with an empty handler stub per control, and what those handlers do is up to the script developer.
+
+Everything runs in the browser. No accounts, no server, no build step — it is a static site ready for GitHub Pages. The studio, the runtime and the exported bundle contain interface code only.
 
 ![Vanta Studio designer](assets/screenshot-designer.png)
 
@@ -101,10 +103,11 @@ LUAU=/path/to/luau node scripts/test-luau-smoke.mjs
                                      # checks variable bindings and the runtime API
 ```
 
-Both suites pass: the ZIP verifies clean, every generated Lua chunk compiles, and the runtime smoke test builds 35 example elements plus one of every component type while exercising buttons, toggles, sliders, dropdowns, colour pickers, text inputs, keybinds, notifications and window controls.
+Both suites pass: the ZIP verifies clean, every generated Lua chunk compiles, and the runtime smoke test builds the full example interface plus one of every component type while exercising buttons, toggles, sliders, dropdowns, colour pickers, text inputs, keybinds, notifications and window controls.
 
 ## Notes
 
+- **Interface, not game logic**: the exported `main.lua` handler stubs only `print` and call `Win:Notify` so you can see events arrive; replace them with your own code. The example project is a neutral settings dashboard (Home / Controls / Appearance / Config) — no game-specific behaviour ships in the studio or the library.
 - **Runtime icons**: element icons live in the designer preview and in the exported spec. `VantaUI.lua` intentionally draws clean accent markers (bars, diamonds, chips) instead of loading external icon atlases, so the UI cannot break from asset moderation. Profile avatars use the real Roblox thumbnail API.
 - **Sound IDs**: the library ships with a few commonly used public UI asset IDs; Roblox audio can be moderated or region-locked, so every slot accepts any asset ID, and the designer preview is synthesised locally.
 - **Preset names** like Compkiller, Fluent, Gamesense, Luna, Neverlose, Obsidian or Rayfield are style references so developers recognise the feel. All themes, code and the runtime are original and unaffiliated with those projects.

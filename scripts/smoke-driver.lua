@@ -30,17 +30,28 @@ for _, v in ipairs(spec.variables) do
 	local before = Win:GetVar(v.name)
 	assert(before ~= nil, "variable missing: " .. v.name)
 end
-if Win.Config.aimbot_fov ~= nil then
-	Win:SetVar("aimbot_fov", 222)
-	assert(Win:GetVar("aimbot_fov") == 222, "SetVar/GetVar mismatch")
-	for _, item in ipairs(Win._pages[spec.tabs[2].id].items) do
-		if item.el.bind == "aimbot_fov" and item.get then
-			assert(item.get() == 222, "bound slider did not follow SetVar")
-			stats.values = stats.values + 1
+if Win.Config.ui_scale ~= nil then
+	Win:SetVar("ui_scale", 1.3)
+	assert(Win:GetVar("ui_scale") == 1.3, "SetVar/GetVar mismatch")
+	for _, tab in ipairs(spec.tabs) do
+		for _, item in ipairs(Win._pages[tab.id].items) do
+			if item.el.bind == "ui_scale" and item.get then
+				assert(item.get() == 1.3, "bound slider did not follow SetVar")
+				stats.values = stats.values + 1
+			end
 		end
 	end
 end
-if Win.Config.silent_aim ~= nil then
+if Win.Config.animations_enabled ~= nil then
+	Win:SetVar("animations_enabled", false)
+	for _, tab in ipairs(spec.tabs) do
+		for _, item in ipairs(Win._pages[tab.id].items) do
+			if item.el.bind == "animations_enabled" and item.get then
+				assert(item.get() == false, "bound toggle did not follow SetVar")
+				stats.values = stats.values + 1
+			end
+		end
+	end
 	local got
 	Win:On("test_listener", "Changed", function(v) got = v end)
 	Win:_fire("test_listener", "Changed", 99)

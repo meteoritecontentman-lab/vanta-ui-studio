@@ -184,6 +184,8 @@ export function generateMainLua(project) {
   lines.push(`  main.lua — ${spec.meta.name} ${spec.meta.version}`);
   lines.push('  Loads VantaUI + the generated spec from your GitHub raw URLs, then wires up');
   lines.push('  every interactive element. Edit the handlers below — they are ordinary Luau.');
+  lines.push('  VantaUI only draws and animates the interface; the behaviour inside each');
+  lines.push('  handler is yours to write.');
   lines.push('');
   lines.push('  If you have not uploaded this folder to GitHub yet, read README.md first');
   lines.push('  (section "Host the UI online"). The three values under here are the only');
@@ -264,7 +266,7 @@ export function generateMainLua(project) {
     lines.push('-- No interactive elements yet — add some in Vanta Studio and re-export.');
     lines.push('');
   }
-  lines.push('-- 5. Runtime API cheat sheet ------------------------------------------------------');
+  lines.push('-- 5. Runtime API quick reference --------------------------------------------------');
   lines.push('-- Win:Notify({ title = "Title", text = "Message", duration = 4, tone = "accent" })');
   lines.push('-- Win:SelectTab(spec.tabs[2].id)          jump to a tab by id');
   lines.push('-- Win:SetVar("name", value) / Win:GetVar("name")');
@@ -340,7 +342,9 @@ export function generateReadme(project) {
 
 > Roblox UI built with **Vanta Studio**${m.author ? ' by ' + m.author : ''}.${m.description ? '\n> ' + m.description : ''}
 
-A complete, ready-to-host script-hub interface: rounded window, live Roblox profile chip, sidebar tabs, animated elements, variables, themes and UI sounds — all generated from your design.
+A complete, ready-to-host Roblox **user interface**: rounded window, live Roblox profile chip, sidebar tabs, animated elements, variables, themes and UI sounds — all generated from your design.
+
+> **UI only.** Nothing in this package is game logic. \`VantaUI.lua\` draws the window, handles input, plays animations and sounds; the handler functions in \`main.lua\` are empty stubs where *you* decide what each control does.
 
 | Tabs | Elements | Animations | Keyframes | Variables |
 | --- | --- | --- | --- | --- |
@@ -431,7 +435,7 @@ Raw files in a public GitHub repository are your "hosting". Executors fetch them
 
 ## 4. Using it in your scripts
 
-\`main.lua\` already builds the window and contains one handler per interactive element. The pattern:
+\`main.lua\` already builds the window and contains one handler per interactive element. The library does the interface work; your handlers supply the behaviour. The pattern:
 
 \`\`\`lua
 local Vanta = loadstring(game:HttpGet(RAW .. "/lib/VantaUI.lua"))()

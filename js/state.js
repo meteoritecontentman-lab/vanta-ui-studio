@@ -3,7 +3,7 @@
 import { makeTheme, THEME_PRESETS, SOUND_SLOTS, fontMeta, ANIM_PRESETS } from './presets.js';
 import { defaultProps, defaultStyle, COMPONENTS } from './components.js';
 
-const STORAGE_KEY = 'vanta-ui-studio.project.v1';
+const STORAGE_KEY = 'vanta-ui-studio.project.v2';
 
 export const uid = (prefix = 'el') => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -51,81 +51,85 @@ export function makeElement(type, propsOverride = {}, extra = {}) {
 export function sampleProject() {
   const setStyle = (el, s) => { Object.assign(el.style, s); return el; };
   const vars = [
-    { name: 'silent_aim', type: 'bool', default: true, note: 'Master switch for silent aim' },
-    { name: 'aimbot_fov', type: 'number', default: 140, note: 'FOV radius in pixels' },
-    { name: 'aimbot_smoothing', type: 'number', default: 0.18, note: 'Smoothing factor' },
-    { name: 'esp_enabled', type: 'bool', default: false, note: 'Draw ESP boxes' },
-    { name: 'esp_color', type: 'color', default: '#ff4d6d', note: 'Enemy highlight color' },
-    { name: 'aim_key', type: 'key', default: 'E', note: 'Hold to aim' },
-    { name: 'config_name', type: 'string', default: 'default', note: 'Active config name' },
+    { name: 'animations_enabled', type: 'bool', default: true, note: 'Smooth control animations' },
+    { name: 'sounds_enabled', type: 'bool', default: true, note: 'UI sound effects' },
+    { name: 'glass_glow', type: 'bool', default: true, note: 'Outer glow around the window' },
+    { name: 'ui_scale', type: 'number', default: 1, note: 'Interface scale multiplier' },
+    { name: 'ui_volume', type: 'number', default: 0.5, note: 'UI sound volume (0-1)' },
+    { name: 'corner_radius', type: 'number', default: 14, note: 'Corner radius in pixels' },
+    { name: 'accent_color', type: 'color', default: '#7c5cff', note: 'Primary accent color' },
+    { name: 'accent_secondary', type: 'color', default: '#22d3ee', note: 'Secondary accent color' },
+    { name: 'toggle_key', type: 'key', default: 'RightShift', note: 'Key that shows and hides the interface' },
+    { name: 'profile_name', type: 'string', default: 'default', note: 'Active profile name' },
   ];
 
-  const overview = {
-    id: uid('tab'), name: 'Overview', icon: 'box', anims: [animFromPreset('fade', 'Page Fade')],
+  const home = {
+    id: uid('tab'), name: 'Home', icon: 'box', anims: [animFromPreset('fade', 'Page Fade')],
     elements: [
-      { ...makeElement('section', { label: 'Command center', subtitle: 'Live session overview', icon: 'layers' }) },
-      setStyle(makeElement('profile', { fallbackName: 'VantaDev', statusText: 'Executing', layout: 'card' }), { span: 'half' }),
-      setStyle(makeElement('stat', { label: 'Tracked players', value: '128', icon: 'crosshair', trend: '+12%', tone: 'accent' }), { span: 'half' }),
-      setStyle(makeElement('progress', { label: 'Module sync', value: 86, max: 100, suffix: '%', icon: 'cpu' }), { span: 'half' }),
-      setStyle(makeElement('stat', { label: 'Latency', value: '42 ms', icon: 'signal', trend: 'stable', tone: 'success' }), { span: 'half', glow: 0.15 }),
-      { ...makeElement('callout', { title: 'v2.1 is live', text: 'New projectile solver, silent aim rewrite and a faster config loader. Rejoin your server after updating.', tone: 'accent', icon: 'sparkles' }) },
-      { ...makeElement('section', { label: 'Quick actions', subtitle: 'One-click routines', icon: 'zap' }) },
-      { ...makeElement('button', { label: 'Reload configuration', icon: 'undo', variant: 'ghost', desc: '' }) },
-      setStyle(makeElement('button', { label: 'Panic — disable everything', icon: 'shield', variant: 'danger', desc: '' }), { span: 'half' }),
+      makeElement('section', { label: 'Welcome back', subtitle: 'Your interface at a glance', icon: 'sparkles' }),
+      setStyle(makeElement('profile', { fallbackName: 'VantaDev', statusText: 'Online', layout: 'card' }), { span: 'half' }),
+      setStyle(makeElement('stat', { label: 'Modules loaded', value: '12', icon: 'cpu', trend: '+2 today', tone: 'accent' }), { span: 'half' }),
+      setStyle(makeElement('progress', { label: 'Startup progress', value: 86, max: 100, suffix: '%', icon: 'activity' }), { span: 'half' }),
+      setStyle(makeElement('stat', { label: 'Session time', value: '00:42:17', icon: 'clock', trend: 'live', tone: 'success' }), { span: 'half', glow: 0.15 }),
+      makeElement('callout', { title: 'v2.1 is live', text: 'New timeline editor, twelve animation presets and a faster element search. Re-launch the interface after updating.', tone: 'accent', icon: 'sparkles' }),
+      makeElement('section', { label: 'Quick actions', subtitle: 'One-click routines', icon: 'zap' }),
+      makeElement('button', { label: 'Reload interface', icon: 'undo', variant: 'ghost', desc: '' }),
+      setStyle(makeElement('button', { label: 'Export layout', icon: 'download', variant: 'outline', desc: '' }), { span: 'half' }),
       setStyle(makeElement('button', { label: 'Save settings', icon: 'save', variant: 'accent', desc: '' }), { span: 'half' }),
     ],
   };
 
-  const aimbot = {
-    id: uid('tab'), name: 'Aimbot', icon: 'crosshair', anims: [animFromPreset('slide-up', 'Page Slide')],
+  const controls = {
+    id: uid('tab'), name: 'Controls', icon: 'sliders', anims: [animFromPreset('slide-up', 'Page Slide')],
     elements: [
-      { ...makeElement('section', { label: 'Targeting', subtitle: 'Who gets hit and how', icon: 'crosshair' }) },
-      { ...makeElement('toggle', { label: 'Silent aim', desc: 'Redirects shots without moving your camera', icon: 'crosshair', default: true }, { bind: 'silent_aim', anims: [animFromPreset('hover-lift')] }) },
-      { ...makeElement('dropdown', { label: 'Target priority', options: ['Closest to crosshair', 'Lowest health', 'Nearest player', 'Highest threat'], default: 'Closest to crosshair', icon: 'dot' }) },
-      { ...makeElement('slider', { label: 'FOV radius', min: 10, max: 500, step: 1, default: 140, suffix: ' px', decimals: 0, icon: 'gauge' }, { bind: 'aimbot_fov' }) },
-      { ...makeElement('slider', { label: 'Smoothing', min: 0.01, max: 1, step: 0.01, default: 0.18, suffix: '', decimals: 2, icon: 'activity' }, { bind: 'aimbot_smoothing' }) },
-      { ...makeElement('toggle', { label: 'Team check', desc: 'Skip teammates and party members', icon: 'shield', default: true }) },
-      { ...makeElement('keybind', { label: 'Aim key', default: 'E', mode: 'Hold', icon: 'keyboard' }, { bind: 'aim_key' }) },
-      { ...makeElement('section', { label: 'Hitscan', subtitle: 'Projectile behaviour', icon: 'zap' }) },
-      { ...makeElement('dropdown', { label: 'Hit part', options: ['Head', 'Torso', 'Nearest visible'], default: 'Head', icon: 'hash' }) },
-      { ...makeElement('badge', { text: 'BETA', tone: 'warning', icon: 'sparkles' }) },
+      makeElement('section', { label: 'Interface behaviour', subtitle: 'How the window feels', icon: 'sliders' }),
+      makeElement('toggle', { label: 'Smooth animations', desc: 'Tween every control state and page transition', icon: 'sparkles', default: true }, { bind: 'animations_enabled', anims: [animFromPreset('hover-lift')] }),
+      makeElement('toggle', { label: 'Compact rows', desc: 'Trim padding for dense menus', icon: 'panel', default: false }),
+      makeElement('toggle', { label: 'Glass glow', desc: 'Soft outer glow around the window', icon: 'box', default: true }, { bind: 'glass_glow' }),
+      makeElement('dropdown', { label: 'Startup tab', options: ['Home', 'Controls', 'Appearance', 'Config'], default: 'Home', icon: 'layers' }),
+      makeElement('slider', { label: 'Interface scale', min: 0.8, max: 1.4, step: 0.05, default: 1, suffix: 'x', decimals: 2, icon: 'monitor' }, { bind: 'ui_scale' }),
+      makeElement('slider', { label: 'Sound volume', min: 0, max: 1, step: 0.05, default: 0.5, suffix: '', decimals: 2, icon: 'volume' }, { bind: 'ui_volume' }),
+      makeElement('keybind', { label: 'Toggle interface', default: 'RightShift', mode: 'Toggle', icon: 'keyboard' }, { bind: 'toggle_key' }),
+      makeElement('callout', { title: 'Layout tip', text: 'Half-width elements sit two per row. Everything here is bound to a variable - watch the live values in preview mode.', tone: 'accent', icon: 'info' }),
     ],
   };
 
-  const visuals = {
-    id: uid('tab'), name: 'Visuals', icon: 'eye', anims: [animFromPreset('slide-up', 'Page Slide')],
+  const appearance = {
+    id: uid('tab'), name: 'Appearance', icon: 'palette', anims: [animFromPreset('slide-up', 'Page Slide')],
     elements: [
-      { ...makeElement('section', { label: 'ESP', subtitle: 'Draw players through geometry', icon: 'eye' }) },
-      { ...makeElement('toggle', { label: 'Box ESP', desc: '2D bounding boxes with health bars', icon: 'box', default: false }, { bind: 'esp_enabled' }) },
-      setStyle(makeElement('colorpicker', { label: 'Enemy color', default: '#ff4d6d', icon: 'palette' }, { bind: 'esp_color' }), { span: 'half' }),
-      setStyle(makeElement('colorpicker', { label: 'Team color', default: '#39d98a', icon: 'palette' }), { span: 'half' }),
-      { ...makeElement('slider', { label: 'Max distance', min: 100, max: 3000, step: 50, default: 800, suffix: ' studs', decimals: 0, icon: 'signal' }) },
-      { ...makeElement('toggle', { label: 'Skeleton', desc: 'Draw limb lines using character joints', icon: 'activity', default: true }) },
-      { ...makeElement('callout', { title: 'Visibility note', text: 'ESP renders on top of walls. In tournament servers expect admins to review clips.', tone: 'warning', icon: 'info' }) },
+      makeElement('section', { label: 'Colors', subtitle: 'Tune the accent palette', icon: 'palette' }),
+      setStyle(makeElement('colorpicker', { label: 'Accent color', default: '#7c5cff', icon: 'palette' }, { bind: 'accent_color' }), { span: 'half' }),
+      setStyle(makeElement('colorpicker', { label: 'Secondary color', default: '#22d3ee', icon: 'palette' }, { bind: 'accent_secondary' }), { span: 'half' }),
+      makeElement('slider', { label: 'Corner radius', min: 0, max: 24, step: 1, default: 14, suffix: ' px', decimals: 0, icon: 'box' }, { bind: 'corner_radius' }),
+      makeElement('dropdown', { label: 'Accent style', options: ['Gradient', 'Solid', 'Subtle'], default: 'Gradient', icon: 'palette' }),
+      makeElement('section', { label: 'About this design', subtitle: 'Display elements showcase', icon: 'info' }),
+      makeElement('badge', { text: 'NEW', tone: 'accent', icon: 'sparkles' }),
+      makeElement('divider', { label: 'Version 2.1' }),
+      makeElement('paragraph', { title: 'Built with Vanta Studio', text: 'Every tab, control, colour and animation in this window was composed in the browser and exported as Luau. Bind variables in the designer, then handle their changes in main.lua.' }),
+      makeElement('image', { src: '', height: 96, fit: 'cover', caption: 'Drop an image asset ID to show a banner here.' }),
     ],
   };
 
   const config = {
     id: uid('tab'), name: 'Config', icon: 'settings', anims: [animFromPreset('fade', 'Page Fade')],
     elements: [
-      { ...makeElement('section', { label: 'Profiles', subtitle: 'Save and share your setup', icon: 'folder' }) },
-      { ...makeElement('input', { label: 'Config name', placeholder: 'e.g. ranked-legit', default: 'default', icon: 'type' }, { bind: 'config_name' }) },
-      { ...makeElement('textarea', { label: 'Notes', placeholder: 'What changed in this preset?', default: 'Legit settings for ranked.\nSmoothing 0.22, FOV 96.', lines: 3, icon: 'align' }) },
-      setStyle(makeElement('button', { label: 'Save config', icon: 'save', variant: 'accent', desc: '' }), { span: 'half' }),
-      setStyle(makeElement('button', { label: 'Load config', icon: 'folder', variant: 'outline', desc: '' }), { span: 'half' }),
+      makeElement('section', { label: 'Profiles', subtitle: 'Save and share your setup', icon: 'folder' }),
+      makeElement('input', { label: 'Profile name', placeholder: 'e.g. daily-driver', default: 'default', icon: 'type' }, { bind: 'profile_name' }),
+      makeElement('textarea', { label: 'Notes', placeholder: 'What changed in this preset?', default: 'Clean layout for everyday use.\nAnimations on, compact rows off.', lines: 3, icon: 'align' }),
+      setStyle(makeElement('button', { label: 'Save profile', icon: 'save', variant: 'accent', desc: '' }), { span: 'half' }),
+      setStyle(makeElement('button', { label: 'Load profile', icon: 'folder', variant: 'outline', desc: '' }), { span: 'half' }),
+      setStyle(makeElement('button', { label: 'Duplicate profile', icon: 'copy', variant: 'ghost', desc: '' }), { span: 'half' }),
       setStyle(makeElement('button', { label: 'Delete profile', icon: 'trash', variant: 'danger', desc: '' }), { span: 'half' }),
-      setStyle(makeElement('button', { label: 'Copy share code', icon: 'copy', variant: 'ghost', desc: '' }), { span: 'half' }),
-      { ...makeElement('image', { src: '', height: 96, fit: 'cover', caption: 'Drop an image asset ID to show a banner here.' }) },
     ],
   };
 
   return {
-    meta: { name: 'Vanta Example Hub', author: 'yourname', version: '1.0.0', description: 'Example project — replace every element with your own.', repo: '', repoUser: 'yourname', repoName: 'my-hub-ui', branch: 'main', pageUrl: '' },
+    meta: { name: 'Vanta Example Hub', author: 'yourname', version: '1.0.0', description: 'Example interface - swap every element for your own. UI only: your handlers live in main.lua.', repo: '', repoUser: 'yourname', repoName: 'my-hub-ui', branch: 'main', pageUrl: '' },
     theme: makeTheme('aurora'),
     window: { ...makeWindow(), anims: [animFromPreset('pop', 'Window Open')] },
     sounds: defaultSounds(),
     variables: vars,
-    tabs: [overview, aimbot, visuals, config],
+    tabs: [home, controls, appearance, config],
   };
 }
 
