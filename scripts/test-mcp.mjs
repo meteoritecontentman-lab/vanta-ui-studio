@@ -49,6 +49,14 @@ const assert = (cond, msg) => { if (!cond) { console.error('ASSERT FAILED:', msg
 for (let i = 0; i < 40; i++) { try { const r = await fetch(`http://127.0.0.1:${PORT}/health`); if (r.ok) break; } catch { /* retry */ } await sleep(100); }
 const health = await (await fetch(`http://127.0.0.1:${PORT}/health`)).json();
 assert(health.ok && health.port === PORT, 'health ok');
+// the bridge also serves the studio itself (same origin as the WebSocket)
+const home = await fetch(`http://127.0.0.1:${PORT}/`);
+assert(home.ok && /Vanta/i.test(await home.text()), 'static index.html served');
+const mod = await fetch(`http://127.0.0.1:${PORT}/js/agent-schema.js`);
+assert(mod.ok && /javascript/.test(mod.headers.get('content-type') || '') && /TOOL_DEFS/.test(await mod.text()), 'static js module served with js mime');
+const trav = await fetch(`http://127.0.0.1:${PORT}/..%2f..%2fetc/passwd`);
+assert(trav.status === 403 || trav.status === 404, 'path traversal blocked: ' + trav.status);
+console.log('static studio hosting OK');
 
 // 1. MCP handshake
 const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });

@@ -13,11 +13,13 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { TOOL_DEFS } from '../js/agent-schema.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const ABS = path.resolve(__filename);
+const STUDIO_ROOT = path.resolve(path.dirname(ABS), '..');
 const PORT = Number(process.env.VANTA_MCP_PORT || 4877);
 const VERSION = '2.0.0';
 const SERVER_NAME = 'vanta-studio';
@@ -196,15 +198,41 @@ async function callPage(name, args) {
 // HTTP + WebSocket listener
 // ---------------------------------------------------------------------------
 
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
+  '.lua': 'text/plain; charset=utf-8', '.map': 'application/json',
+};
+
+// Serve the studio itself from the repo so http://127.0.0.1:PORT/ is same-origin with the bridge.
+function serveStatic(req, res) {
+  try {
+    const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+    let rel = decodeURIComponent(url.pathname);
+    if (rel === '/' || rel === '') rel = '/index.html';
+    const filePath = path.resolve(STUDIO_ROOT, '.' + rel);
+    if (filePath !== STUDIO_ROOT && !filePath.startsWith(STUDIO_ROOT + path.sep)) { res.writeHead(403); res.end('Forbidden'); return; }
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found'); return; }
+    const ext = path.extname(filePath).toLowerCase();
+    res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': 'no-store' });
+    if (req.method === 'HEAD') { res.end(); return; }
+    fs.createReadStream(filePath).pipe(res);
+  } catch (err) {
+    res.writeHead(500, { 'content-type': 'text/plain' });
+    res.end('Error: ' + (err?.message || err));
+  }
+}
+
 function startBridge(onListening) {
   const server = http.createServer((req, res) => {
-    if (req.url === '/health') {
+    if (req.url === '/health' || req.url === '/health/') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ ok: true, server: SERVER_NAME, version: VERSION, port: PORT, page: peer && peer.open ? clientInfo : null, pending: pending.size }));
-    } else {
-      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
-      res.end(`Vanta Studio MCP bridge is running on port ${PORT}.\nWebSocket: ws://127.0.0.1:${PORT}\nOpen the Vanta Studio page — it links automatically.\n`);
+      return;
     }
+    if (req.method === 'GET' || req.method === 'HEAD') serveStatic(req, res);
+    else { res.writeHead(405, { 'content-type': 'text/plain' }); res.end('Method not allowed'); }
   });
 
   server.on('upgrade', (req, socket) => {
@@ -250,7 +278,8 @@ function startBridge(onListening) {
   server.listen(PORT, '127.0.0.1', () => {
     bridgeListening = true;
     listenError = '';
-    log(`bridge listening on ws://127.0.0.1:${PORT} — open Vanta Studio in a browser to link it.`);
+    log(`bridge listening on ws://127.0.0.1:${PORT}`);
+    log(`LOCAL STUDIO (links instantly, same origin): http://127.0.0.1:${PORT}/`);
     log(`health check: http://127.0.0.1:${PORT}/health`);
     onListening?.();
   });
@@ -354,6 +383,7 @@ process.on('uncaughtException', (err) => { log('uncaught:', err?.stack || err); 
 
 log(`Vanta Studio MCP bridge v${VERSION}`);
 log(`file: ${ABS}`);
+log(`open the local studio (served by this process): http://127.0.0.1:${PORT}/`);
 log('--- register with Claude Code (run inside the studio repo) ---');
 log(`  claude mcp add vanta -- node "${ABS}"`);
 log('--- register with Claude Desktop / Cursor / Windsurf (mcpServers JSON) ---');

@@ -171,8 +171,8 @@ function connectHTML() {
   const bridgeOn = wsState === 'open';
   const bridgeLine = wsState === 'open' ? `<span class="st-ok">Linked to ${esc(cfg.wsUrl)} — listening for agents.</span>`
     : wsState === 'connecting' ? `<span class="st-wait">Linking to ${esc(cfg.wsUrl)}…</span>`
-    : wsState === 'error' ? `<span class="st-err">No bridge at ${esc(cfg.wsUrl)}. Run the command below, then press Connect.</span>`
-    : `<span class="st-idle">Not linked. The bridge runs on your machine; the page talks to it on localhost.</span>`;
+    : wsState === 'error' ? `<span class="st-err">No bridge at ${esc(cfg.wsUrl)}. Run <code>node mcp/vanta-mcp.mjs</code>, open <code>http://127.0.0.1:4877/</code>, then press Connect.</span>`
+    : (location.protocol === 'https:' ? `<span class="st-idle">Not linked. This page is https — open the local studio at <code>http://127.0.0.1:4877/</code> (served by the bridge) to link.</span>` : `<span class="st-idle">Not linked. Run <code>node mcp/vanta-mcp.mjs</code> and open <code>http://127.0.0.1:4877/</code> — it links automatically.</span>`);
   const claudeCode = `claude mcp add vanta -- node /absolute/path/to/vanta-ui-studio/mcp/vanta-mcp.mjs`;
   const desktopCfg = `{
   "mcpServers": {
@@ -185,9 +185,12 @@ function connectHTML() {
   return `
   <div class="ag-section">
     <div class="ag-sec-head"><span class="ag-kicker">01 · MCP bridge</span><span class="ag-tag">Claude Desktop · Claude Code · Cursor · any MCP client</span></div>
-    <p class="ag-p">The bridge is a tiny Node script in this repo. It speaks MCP on stdio to your AI client and relays every tool call to this page over a local WebSocket, so you watch each change land on the canvas.</p>
+    <p class="ag-p">The bridge is a tiny Node script in this repo. It speaks MCP on stdio to your AI client, relays every tool call to this page over a local WebSocket, and serves this studio itself so the two share one origin.</p>
     <div class="ag-code"><pre>node mcp/vanta-mcp.mjs</pre>${copyBtn('node mcp/vanta-mcp.mjs')}</div>
-    <p class="ag-p">Then register it with your client (the bridge prints these exact lines with your absolute path when it starts):</p>
+    <p class="ag-p">Then open the local studio the bridge serves — it links instantly:</p>
+    <div class="ag-code"><pre>http://127.0.0.1:4877/</pre>${copyBtn('http://127.0.0.1:4877/')}</div>
+    <p class="ag-p dim">Reading this on the public https site? Browsers block <code>ws://localhost</code> from https pages, so the bridge can't reach across. Use the local URL above (same files, same project — your work lives in this browser, so open it once there while you work with an agent).</p>
+    <p class="ag-p">Register the bridge with your client (the bridge prints these exact lines with your absolute path when it starts):</p>
     <div class="ag-code"><pre>${esc(claudeCode)}</pre>${copyBtn(claudeCode)}</div>
     <div class="ag-code"><pre>${esc(desktopCfg)}</pre>${copyBtn(desktopCfg)}</div>
     <p class="ag-p dim">Claude Desktop / Cursor / Windsurf: paste the JSON into the client's MCP config (claude_desktop_config.json, .cursor/mcp.json, …) and restart the client. Claude Code: run the <code>claude mcp add</code> line inside the repo, or just open the repo — a <code>.mcp.json</code> is already included.</p>
@@ -198,7 +201,7 @@ function connectHTML() {
         : `<button class="btn-s primary" type="button" id="agent-ws-connect">${icon('zap', 12)} Connect</button>`}
     </div>
     <div class="ag-status-line" id="agent-ws-status">${bridgeLine}</div>
-    <p class="ag-p dim">The bridge binds to 127.0.0.1 only. If your browser refuses ws:// from an https page, open the studio locally (<code>python3 -m http.server 8080</code>) or allow insecure content for this site.</p>
+    <p class="ag-p dim">The bridge binds to 127.0.0.1 only. Run <code>node mcp/vanta-mcp.mjs</code> from the repo, keep <code>http://127.0.0.1:4877/</code> open, and add the same <code>mcpServers</code> entry to every client that should drive the studio.</p>
   </div>
 
   <div class="ag-section">
@@ -284,8 +287,8 @@ function updateConnectStatus() {
   if (st) {
     st.innerHTML = wsState === 'open' ? `<span class="st-ok">Linked to ${esc(cfg.wsUrl)} — listening for agents.</span>`
       : wsState === 'connecting' ? `<span class="st-wait">Linking to ${esc(cfg.wsUrl)}…</span>`
-      : wsState === 'error' ? `<span class="st-err">No bridge at ${esc(cfg.wsUrl)}. Start it with the command above, then press Connect.</span>`
-      : `<span class="st-idle">Not linked. Run the bridge on your machine, then press Connect.</span>`;
+      : wsState === 'error' ? `<span class="st-err">No bridge at ${esc(cfg.wsUrl)}. Run <code>node mcp/vanta-mcp.mjs</code>, open <code>http://127.0.0.1:4877/</code>, then press Connect.</span>`
+      : (location.protocol === 'https:' ? `<span class="st-idle">Not linked. This page is https — open the local studio at <code>http://127.0.0.1:4877/</code> to link.</span>` : `<span class="st-idle">Not linked. Run <code>node mcp/vanta-mcp.mjs</code> and open <code>http://127.0.0.1:4877/</code> — it links automatically.</span>`);
   }
   const row = host.querySelector('.ag-ws-row');
   if (row) {
@@ -795,7 +798,8 @@ export function initAgent() {
     else if (cmd === 'toggle') toggleAgentPanel();
   });
   // Try the local bridge quietly. If it is running, the studio links up on its own.
-  setTimeout(() => { if (!ws && wsState === 'idle') tryBridge(true); }, 500);
+  // (https pages can't open ws://localhost in Chrome, so only probe from http/file.)
+  setTimeout(() => { if (!ws && wsState === 'idle' && location.protocol !== 'https:') tryBridge(true); }, 500);
   // Refresh connection when the tab regains focus and a bridge was linked before.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && bridgeWanted && !ws) tryBridge(true);

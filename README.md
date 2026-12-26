@@ -34,7 +34,7 @@ Every element exposes content fields, variable binding, up to 14 style overrides
 ### Agent — connect Claude, MCP clients, or use the built-in copilot
 ![Agent panel — MCP activity feed](assets/screenshot-agent.png)
 - **AI button in the title bar** opens the Agent panel with three tabs: **Activity** (a live feed of every tool call — name, args, duration, result — click an entry to select what it touched), **Connect** (MCP bridge + copilot keys) and **Chat**.
-- **MCP bridge for real AI clients**: run `node mcp/vanta-mcp.mjs` from this repo and register it with Claude Desktop, Claude Code, Cursor, Windsurf or any MCP client. The bridge speaks MCP over stdio to the client and relays each tool call to the open studio page over `ws://127.0.0.1:4877` (auto-links, no click needed). The repo ships a `.mcp.json` for Claude Code, and the bridge prints ready-to-paste commands + config on startup.
+- **MCP bridge for real AI clients**: run `node mcp/vanta-mcp.mjs` from this repo and register it with Claude Desktop, Claude Code, Cursor, Windsurf or any MCP client. The bridge speaks MCP over stdio to the client, relays each tool call to the open studio page over `ws://127.0.0.1:4877`, and **serves the studio itself at http://127.0.0.1:4877/** so the page and socket share one origin and link automatically. The repo ships a `.mcp.json` for Claude Code, and the bridge prints ready-to-paste commands + config on startup.
 - **29 tools**: `get_project`, `list_components`, `list_themes`, `set_theme`, `set_window`, `set_meta`, `add_tab`, `update_tab`, `delete_tab`, `set_active_tab`, `add_element`, `update_element`, `delete_elements`, `duplicate_elements`, `move_elements`, `set_selection`, `set_variables`, `delete_variable`, `bind_variable`, `add_preset_animation`, `set_animations`, `set_sounds`, `set_preview`, `get_lua`, `export_zip`, `save_project_json`, `undo`, `redo`, `batch` (many calls in one undo step). Shared JSON schemas in `js/agent-schema.js` feed both the bridge and the copilot.
 - **Built-in copilot**: paste an Anthropic API key, or an OpenAI-compatible base URL + key (OpenAI, OpenRouter, a local server), and chat in the panel. Replies stream in, tool calls appear as inline chips, and the same activity feed + canvas flashes show the work. Keys stay in this browser's localStorage.
 - **Watching it work**: every touched element is selected, scrolled into view and flashes on the canvas; the Agent header shows a live "working · N calls" state with animated bars; the status bar / AI LED shows bridge + activity state. Agent edits land in undo history (a whole `batch` is one Ctrl/Cmd+Z).
@@ -92,9 +92,9 @@ cd vanta-ui-studio
 node mcp/vanta-mcp.mjs
 ```
 
-The bridge prints its absolute path, the `claude mcp add` line, the `mcpServers` JSON for desktop clients and the health URL (`http://127.0.0.1:4877/health`), then listens on `ws://127.0.0.1:4877`.
+The bridge prints its absolute path, the local studio URL, the `claude mcp add` line, the `mcpServers` JSON for desktop clients and the health URL (`http://127.0.0.1:4877/health`), then listens on `ws://127.0.0.1:4877`.
 
-**2. Open the studio** — the deployed site (https://meteoritecontentman-lab.github.io/vanta-ui-studio/) or a local copy. It quietly links to the bridge on load; the title-bar **AI** button opens the Agent panel, where the header reads "MCP bridge linked". (If your browser blocks `ws://` from an https page, run the studio locally with `python3 -m http.server 8080` or allow insecure content for the site.)
+**2. Open the local studio the bridge serves: http://127.0.0.1:4877/** — same files as the public site, same origin as the WebSocket, so it links by itself within a second. The title-bar **AI** button opens the Agent panel, where the header reads "MCP bridge linked". (The public https site is still the place to design normally, but browsers refuse `ws://localhost` from https pages, so agent work happens on the local URL while the bridge is running. Projects autosave per browser: if you want your existing work there, use Project → Save project and import it on the local URL once.)
 
 **3. Register the bridge with your AI client** — use the lines the bridge printed:
 
@@ -122,13 +122,13 @@ Prefer no local setup? Open the Agent panel → **Connect → Built-in copilot**
 MCP client (Claude Desktop / Claude Code / Cursor …)
    │  JSON-RPC over stdio (newline-delimited)
    ▼
-mcp/vanta-mcp.mjs  ──  ws://127.0.0.1:4877  ──▶  open Vanta Studio page
+mcp/vanta-mcp.mjs  ──  ws://127.0.0.1:4877  ──▶  open studio page (served at http://127.0.0.1:4877/)
    tools/list from js/agent-schema.js               js/agent-tools.js runs the call
    tools/call → {type:"call", name, args}           against live state (undo-able)
                                                     ← {type:"result", ok, result}
 ```
 
-`mcp/vanta-mcp.mjs` is dependency-free (hand-rolled WebSocket server + MCP stdio loop). Diagnostics: `curl http://127.0.0.1:4877/health` shows whether a page is linked. Set `VANTA_MCP_PORT=4880` for another port (and enter the same `ws://` URL in Connect).
+`mcp/vanta-mcp.mjs` is dependency-free: a hand-rolled WebSocket server, a static file server for the studio, and the MCP stdio loop. Diagnostics: `curl http://127.0.0.1:4877/health` shows whether a page is linked. Set `VANTA_MCP_PORT=4880` for another port (the local studio then lives at `http://127.0.0.1:4880/` and links on its own).
 
 ## Run it locally
 
