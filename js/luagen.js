@@ -275,7 +275,7 @@ export function generateMainLua(project) {
   lines.push('-- Win:SelectTab(spec.tabs[2].id)          jump to a tab by id');
   lines.push('-- Win:SetVar("name", value) / Win:GetVar("name")');
   lines.push('-- Win:SetValue("element_id", value)       update a control from code');
-  lines.push('-- Win:SetTitle("New title", "New subtitle") / Win:SetAccent("#22d3ee")');
+  lines.push('-- Win:SetTitle("New title", "New subtitle") / Win:SetAccent("#ff5c1c")');
   lines.push('-- Win:Toggle() / Win:Show() / Win:Hide() / Win:Minimize(true)');
   lines.push('-- Win:Destroy()                            remove the GUI entirely');
   lines.push('');
@@ -465,7 +465,7 @@ end)
 | \`Win:GetValue(id)\` / \`Win:SetValue(id, value)\` | Read / set any interactive element directly. |
 | \`Win:Notify({ title, text, duration, tone })\` | Toast in the top-right. \`tone\` = accent \\| success \\| warning \\| danger. |
 | \`Win:SelectTab(tabId)\` | Jump to a tab (ids below). |
-| \`Win:SetTitle(title, subtitle)\` / \`Win:SetAccent("#22d3ee")\` | Rebrand at runtime. |
+| \`Win:SetTitle(title, subtitle)\` / \`Win:SetAccent("#ff5c1c")\` | Rebrand at runtime. |
 | \`Win:Show()\` / \`Win:Hide()\` / \`Win:Toggle()\` / \`Win:Minimize(bool)\` | Window visibility and collapse. |
 | \`Win:Destroy()\` | Disconnect everything and remove the GUI. |
 | \`Win.Config\` / \`getgenv().VantaWindow\` | Global handles set by \`main.lua\`. |

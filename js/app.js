@@ -4,9 +4,10 @@ import {
   state, initState, subscribe, commit, undo, redo, select, setActiveTab, activeTab, findElement,
   addElement, addTab, projectData, replaceProject, sampleProject, emptyProject,
   deleteSelected, duplicateSelected, copySelected, pasteClipboard, selectAllInTab, deselect, moveSelection,
-  clearActiveTab, setSelectionSpan, moveSelectionToTab, isMultiSelected, selectedElements,
+  clearActiveTab, setSelectionSpan, moveSelectionToTab, isMultiSelected, selectedElements, selectedNode,
 } from './state.js';
 import { COMPONENTS, COMPONENT_LIST, GROUPS, elementLabel } from './components.js';
+import { THEME_PRESETS } from './presets.js';
 import { icon } from './icons.js';
 import { renderCanvas, initCanvasEvents, enterPreview, exitPreview } from './canvas.js';
 import { renderInspector, initInspector } from './inspector.js';
@@ -171,6 +172,32 @@ function setZoom(z) {
   if (wrap) wrap.style.setProperty('--zoom', state.ui.zoom);
   const val = $('zoom-val');
   if (val) val.textContent = Math.round(state.ui.zoom * 100) + '%';
+  const cw = $('canvas-wrap');
+  if (cw) cw.style.setProperty('--tick', `${(28 * state.ui.zoom).toFixed(1)}px`);
+  updateStatusbar();
+}
+
+function updateStatusbar() {
+  const stateEl = $('sb-state'), dot = $('sb-dot'), sel = $('sb-sel'), cnt = $('sb-count'), zp = $('sb-zoom');
+  if (!stateEl) return;
+  const dirty = state.history.undo.length > 0;
+  stateEl.textContent = dirty ? 'edited' : 'saved';
+  if (dot) dot.classList.toggle('dirty', dirty);
+  if (sel) {
+    const s = selectedNode();
+    if (s.kind === 'window') sel.textContent = 'window';
+    else if (s.kind === 'tab') sel.textContent = `tab · ${s.tab.name}`;
+    else {
+      const n = (state.ui.multi || []).length;
+      sel.textContent = n > 1 ? `${n} elements selected` : `${s.el.type} · ${s.el.id}`;
+    }
+  }
+  if (cnt) {
+    const tabs = state.project.tabs.length;
+    const els = state.project.tabs.reduce((n, t) => n + t.elements.length, 0);
+    cnt.textContent = `${tabs} page${tabs === 1 ? '' : 's'} · ${els} element${els === 1 ? '' : 's'} · ${COMPONENT_LIST.length} components`;
+  }
+  if (zp) zp.textContent = `${Math.round((state.ui.zoom || 1) * 100)}%`;
 }
 
 function zoomBy(factor, clientX, clientY) {
@@ -202,7 +229,7 @@ function setPreviewUi(on) {
   const btn = $('mode-btn');
   if (!btn) return;
   btn.classList.toggle('active', on);
-  btn.innerHTML = on ? `${icon('check', 14)} Preview on — click to exit` : `${icon('play', 14)} Interactive preview`;
+  btn.innerHTML = on ? `${icon('x', 13)} Exit preview` : `${icon('play', 13)} Preview`;
   document.body.classList.toggle('preview-on', on);
 }
 
@@ -228,6 +255,13 @@ function initCanvasToolbar() {
   $('zoom-fit').addEventListener('click', fitZoom);
   $('mode-btn').addEventListener('click', () => togglePreview());
   const vp = $('viewport');
+  const syncRulers = () => {
+    const cw = $('canvas-wrap');
+    if (!cw) return;
+    cw.style.setProperty('--rx', `${Math.round(vp.scrollLeft)}px`);
+    cw.style.setProperty('--ry', `${Math.round(vp.scrollTop)}px`);
+  };
+  vp.addEventListener('scroll', syncRulers, { passive: true });
 
   // scroll wheel = zoom toward the cursor (trackpad pinch sends ctrl+wheel too)
   vp.addEventListener('wheel', (e) => {
@@ -290,6 +324,7 @@ function updateHistoryButtons() {
   if (r) r.disabled = state.history.redo.length === 0;
   const dirty = $('proj-dirty');
   if (dirty) dirty.textContent = `${state.history.undo.length ? 'edited' : 'saved'} · autosave`;
+  updateStatusbar();
 }
 
 function slugOf() {
@@ -711,7 +746,7 @@ function openExportModal() {
             ${files.map(([tag, name, desc]) => `<div class="exp-file"><span class="ef-ic">${tag}</span><div class="ef-txt"><div class="ef-name">${esc(name)}</div><div class="ef-desc">${esc(desc)}</div></div></div>`).join('')}
           </div>
           <div class="exp-box" style="margin-bottom:0"><h4>One-line loader after hosting</h4>
-            <pre class="code-pre" style="max-height:none;padding:11px 12px;border-radius:9px;background:#070a12;border:1px solid #1c2338;font-size:10.5px;white-space:pre-wrap;word-break:break-all">loadstring(game:HttpGet("https://raw.githubusercontent.com/${esc((m.repoUser || 'USER').trim() || 'USER')}/${esc((m.repoName || 'REPO').trim() || 'REPO')}/${esc((m.branch || 'main').trim() || 'main')}/main.lua"))()</pre>
+            <pre class="code-pre" style="max-height:none;padding:11px 12px;border-radius:9px;background:#0d0d0c;border:1px solid #24241f;font-size:10.5px;white-space:pre-wrap;word-break:break-all">loadstring(game:HttpGet("https://raw.githubusercontent.com/${esc((m.repoUser || 'USER').trim() || 'USER')}/${esc((m.repoName || 'REPO').trim() || 'REPO')}/${esc((m.branch || 'main').trim() || 'main')}/main.lua"))()</pre>
           </div>
         </div>
         <div>
@@ -723,10 +758,10 @@ function openExportModal() {
           </div>
           <div class="exp-box"><h4>What you get</h4>
             <div class="exp-note">
-              • <b style="color:#dfe6ff">Live interface in Lua</b> — every tab, element, style override, animation, sound and variable converted to Luau.<br>
-              • <b style="color:#dfe6ff">UI only</b> — handler stubs in main.lua wait for your own code; the library ships no game logic.<br>
-              • <b style="color:#dfe6ff">Hosting guide</b> — GitHub raw, jsDelivr and GitHub Pages steps in README + a landing page.<br>
-              • <b style="color:#dfe6ff">Round trip</b> — project.json re-imports into Vanta Studio with ids intact.
+              • <b style="color:#ecebe4">Live interface in Lua</b> — every tab, element, style override, animation, sound and variable converted to Luau.<br>
+              • <b style="color:#ecebe4">UI only</b> — handler stubs in main.lua wait for your own code; the library ships no game logic.<br>
+              • <b style="color:#ecebe4">Hosting guide</b> — GitHub raw, jsDelivr and GitHub Pages steps in README + a landing page.<br>
+              • <b style="color:#ecebe4">Round trip</b> — project.json re-imports into Vanta Studio with ids intact.
             </div>
           </div>
           <button class="btn-s primary good" type="button" id="exp-go" style="width:100%;height:44px;font-size:13.5px">${icon('download', 16)} Download ${esc(slugOf())}.zip</button>
@@ -804,7 +839,7 @@ end)</pre>
         <li><b>Play &amp; scrub</b> applies the animation to the real canvas element using the same values the Lua runtime tweens. Loop animations also run when you enter interactive preview.</li>
       </ul>
       <h3>Sounds & themes</h3>
-      <p><b>UI → Sounds</b> sets one Roblox asset ID per slot (hover, click, toggle on/off, open, close, notification, error, success). Pick from the built-in library or paste any Roblox audio ID; the play button previews a synthesised tone in the browser, the runtime plays the real asset through <code>SoundService</code>. <b>UI → Theme</b> offers ${45} presets (Compkiller, Fluent, Gamesense, Luna, Neverlose, Obsidian, Tokyo, Informant, Abyss, Akiri, Atlas, Bracket, Center, Cerberus, Criminality, Discord, Elerium, Engo, Finity, Flux, GameSneeze, Hydra, Jan, Ligma, Linoria, Luminosity, Mercury, Octernal, Orion, PPHud, Pepsi, Rayfield, Shadow, Splix, Vanis, Venus, Void, Yun, XSX, Hologram, Synthwave, Carbon, Prism, Midnight Ember, Aurora Glass) with every colour token, radius, glow, gradient angle and font editable.</p>
+      <p><b>UI → Sounds</b> sets one Roblox asset ID per slot (hover, click, toggle on/off, open, close, notification, error, success). Pick from the built-in library or paste any Roblox audio ID; the play button previews a synthesised tone in the browser, the runtime plays the real asset through <code>SoundService</code>. <b>UI → Theme</b> offers ${Object.keys(THEME_PRESETS).length} presets (Vanta, Aurora Glass, Compkiller, Fluent, Gamesense, Luna, Neverlose, Obsidian, Tokyo, Informant, Abyss, Akiri, Atlas, Bracket, Center, Cerberus, Criminality, Discord, Elerium, Engo, Finity, Flux, GameSneeze, Hydra, Jan, Ligma, Linoria, Luminosity, Mercury, Octernal, Orion, PPHud, Pepsi, Rayfield, Shadow, Splix, Vanis, Venus, Void, Yun, XSX, Hologram, Synthwave, Carbon, Prism, Midnight Ember) with every colour token, radius, glow, gradient angle and font editable.</p>
       <h3>Interactive preview</h3>
       <p>“Interactive preview” (canvas toolbar, or <b>View</b> menu) makes the canvas behave like the runtime: toggles and checkboxes flip, sliders drag, dropdowns and multi-selects open, radio and segmented options switch, tags toggle, steppers step, star ratings rate, keybinds capture your next key, colour swatches open your OS picker, buttons fire click animations and open / loop timelines run. The live-variables strip under the window shows bound values changing.</p>
       <h3>Export & hosting</h3>
@@ -838,7 +873,7 @@ function openAboutModal() {
     <div class="modal-body docs">
       <p>A browser workshop for designing <b>Roblox user interfaces</b> — script-hub menus, dashboards and control panels — and exporting them as a hostable Luau UI library.</p>
       <ul>
-        <li><b>${COMPONENT_LIST.length} components</b>, 45 themes, 12 animation presets, keyframe timeline, nine sound slots, variables and binding.</li>
+        <li><b>${COMPONENT_LIST.length} components</b>, ${Object.keys(THEME_PRESETS).length} themes, 12 animation presets, keyframe timeline, nine sound slots, variables and binding.</li>
         <li><b>Canvas:</b> wheel zoom, Space/middle-drag pan, marquee selection, multi-select, drag-move, context menu, undo/redo.</li>
         <li><b>Export:</b> runtime library, generated spec, loader with handler stubs, single-file build, landing page and README. Interface code only — no game logic.</li>
       </ul>
@@ -1025,6 +1060,7 @@ function onRender(kinds) {
   if (kinds.includes('inspector')) { renderInspector(); const name = $('proj-name'); if (name && document.activeElement !== name) name.value = state.project.meta.name; }
   if (kinds.includes('timeline')) renderTimeline();
   updateHistoryButtons();
+  updateStatusbar();
   renderMenubar();
 }
 

@@ -1050,7 +1050,7 @@ Builders.colorpicker = function(win, el, parent)
 		local cv = win.Config[el.bind]
 		if typeof(cv) == "Color3" then color = cv else color = from_hex(tostring(cv)) end
 	else
-		color = from_hex(p.default or "#7c5cff")
+		color = from_hex(p.default or "#ff5c1c")
 	end
 	local hh, ss, vv = rgb_to_hsv(color)
 	swatch.BackgroundColor3 = color
@@ -2453,7 +2453,7 @@ function Vanta:Create(spec)
 
 	for _, v in ipairs(spec.variables or {}) do
 		local def = v.default
-		if v.type == "color" then def = from_hex(tostring(def or "#7c5cff"))
+		if v.type == "color" then def = from_hex(tostring(def or "#ff5c1c"))
 		elseif v.type == "key" then def = key_value(def)
 		elseif v.type == "number" then def = tonumber(def) or 0
 		elseif v.type == "bool" then def = def == true

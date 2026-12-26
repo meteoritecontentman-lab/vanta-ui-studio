@@ -3,7 +3,7 @@
 import { makeTheme, THEME_PRESETS, SOUND_SLOTS, fontMeta, ANIM_PRESETS } from './presets.js';
 import { defaultProps, defaultStyle, COMPONENTS } from './components.js';
 
-const STORAGE_KEY = 'vanta-ui-studio.project.v2';
+const STORAGE_KEY = 'vanta-ui-studio.project.v3';
 
 export const uid = (prefix = 'el') => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -34,8 +34,8 @@ function defaultSounds() {
 
 export function makeWindow() {
   return {
-    title: 'VANTA HUB', subtitle: 'Season 4  •  v2.1.0', width: 780, height: 530, sidebarWidth: 178,
-    topbarHeight: 62, showProfile: true, showSearch: true, showFooter: true, footer: 'v1.4.2  •  Crafted with Vanta Studio',
+    title: 'VANTA HUB', subtitle: 'build 2.1  ·  stable', width: 780, height: 530, sidebarWidth: 178,
+    topbarHeight: 62, showProfile: true, showSearch: true, showFooter: true, footer: 'local build  ·  data stays in this browser',
     showClose: true, showMinimize: true, showAccent: true, glow: 0.75, gradientAngle: 135, background: '',
     toggleKey: 'RightShift', locked: false, anims: [],
   };
@@ -57,8 +57,8 @@ export function sampleProject() {
     { name: 'ui_scale', type: 'number', default: 1, note: 'Interface scale multiplier' },
     { name: 'ui_volume', type: 'number', default: 0.5, note: 'UI sound volume (0-1)' },
     { name: 'corner_radius', type: 'number', default: 14, note: 'Corner radius in pixels' },
-    { name: 'accent_color', type: 'color', default: '#7c5cff', note: 'Primary accent color' },
-    { name: 'accent_secondary', type: 'color', default: '#22d3ee', note: 'Secondary accent color' },
+    { name: 'accent_color', type: 'color', default: '#ff5c1c', note: 'Primary accent color' },
+    { name: 'accent_secondary', type: 'color', default: '#ff8f3f', note: 'Secondary accent color' },
     { name: 'toggle_key', type: 'key', default: 'RightShift', note: 'Key that shows and hides the interface' },
     { name: 'profile_name', type: 'string', default: 'default', note: 'Active profile name' },
   ];
@@ -66,13 +66,13 @@ export function sampleProject() {
   const home = {
     id: uid('tab'), name: 'Home', icon: 'box', anims: [animFromPreset('fade', 'Page Fade')],
     elements: [
-      makeElement('section', { label: 'Welcome back', subtitle: 'Your interface at a glance', icon: 'sparkles' }),
+      makeElement('section', { label: 'Session', subtitle: 'Overview', icon: 'layers' }),
       setStyle(makeElement('profile', { fallbackName: 'VantaDev', statusText: 'Online', layout: 'card' }), { span: 'half' }),
       setStyle(makeElement('stat', { label: 'Modules loaded', value: '12', icon: 'cpu', trend: '+2 today', tone: 'accent' }), { span: 'half' }),
       setStyle(makeElement('progress', { label: 'Startup progress', value: 86, max: 100, suffix: '%', icon: 'activity' }), { span: 'half' }),
       setStyle(makeElement('stat', { label: 'Session time', value: '00:42:17', icon: 'clock', trend: 'live', tone: 'success' }), { span: 'half', glow: 0.15 }),
-      makeElement('callout', { title: 'v2.1 is live', text: 'New timeline editor, twelve animation presets and a faster element search. Re-launch the interface after updating.', tone: 'accent', icon: 'sparkles' }),
-      makeElement('section', { label: 'Quick actions', subtitle: 'One-click routines', icon: 'zap' }),
+      makeElement('callout', { title: 'Changelog 2.1', text: 'Timeline presets, element search and six new input controls. Reload the interface after updating.', tone: 'accent', icon: 'info' }),
+      makeElement('section', { label: 'Actions', subtitle: 'Common tasks', icon: 'zap' }),
       makeElement('button', { label: 'Reload interface', icon: 'undo', variant: 'ghost', desc: '' }),
       setStyle(makeElement('button', { label: 'Export layout', icon: 'download', variant: 'outline', desc: '' }), { span: 'half' }),
       setStyle(makeElement('button', { label: 'Save settings', icon: 'save', variant: 'accent', desc: '' }), { span: 'half' }),
@@ -98,8 +98,8 @@ export function sampleProject() {
     id: uid('tab'), name: 'Appearance', icon: 'palette', anims: [animFromPreset('slide-up', 'Page Slide')],
     elements: [
       makeElement('section', { label: 'Colors', subtitle: 'Tune the accent palette', icon: 'palette' }),
-      setStyle(makeElement('colorpicker', { label: 'Accent color', default: '#7c5cff', icon: 'palette' }, { bind: 'accent_color' }), { span: 'half' }),
-      setStyle(makeElement('colorpicker', { label: 'Secondary color', default: '#22d3ee', icon: 'palette' }, { bind: 'accent_secondary' }), { span: 'half' }),
+      setStyle(makeElement('colorpicker', { label: 'Accent color', default: '#ff5c1c', icon: 'palette' }, { bind: 'accent_color' }), { span: 'half' }),
+      setStyle(makeElement('colorpicker', { label: 'Secondary color', default: '#ff8f3f', icon: 'palette' }, { bind: 'accent_secondary' }), { span: 'half' }),
       makeElement('slider', { label: 'Corner radius', min: 0, max: 24, step: 1, default: 14, suffix: ' px', decimals: 0, icon: 'box' }, { bind: 'corner_radius' }),
       makeElement('dropdown', { label: 'Accent style', options: ['Gradient', 'Solid', 'Subtle'], default: 'Gradient', icon: 'palette' }),
       makeElement('section', { label: 'About this design', subtitle: 'Display elements showcase', icon: 'info' }),
@@ -125,7 +125,7 @@ export function sampleProject() {
 
   return {
     meta: { name: 'Vanta Example Hub', author: 'yourname', version: '1.0.0', description: 'Example interface - swap every element for your own. UI only: your handlers live in main.lua.', repo: '', repoUser: 'yourname', repoName: 'my-hub-ui', branch: 'main', pageUrl: '' },
-    theme: makeTheme('aurora'),
+    theme: makeTheme('vanta'),
     window: { ...makeWindow(), anims: [animFromPreset('pop', 'Window Open')] },
     sounds: defaultSounds(),
     variables: vars,
@@ -252,7 +252,7 @@ export function migrate(data) {
   out.meta = { ...base.meta, ...(data.meta || {}) };
   out.window = { ...makeWindow(), ...(data.window || {}) };
   out.sounds = { enabled: true, volume: 0.5, ...(data.sounds || {}), map: { ...defaultSounds().map, ...((data.sounds || {}).map || {}) } };
-  out.theme = { ...makeTheme('aurora'), ...(data.theme || {}) };
+  out.theme = { ...makeTheme('vanta'), ...(data.theme || {}) };
   out.variables = Array.isArray(data.variables) ? data.variables.map((v) => {
     if (v.type === 'list' && !Array.isArray(v.default)) {
       return { ...v, default: String(v.default ?? '').split(',').map((s) => s.trim()).filter(Boolean) };

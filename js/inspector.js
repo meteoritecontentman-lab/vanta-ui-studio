@@ -54,7 +54,7 @@ function sw(scope, path, checked) {
   return `<label class="f-switch"><input type="checkbox" ${attrs(scope, path)} data-kind="bool" ${checked ? 'checked' : ''}><span></span></label>`;
 }
 function color(scope, path, value, opts = {}) {
-  const hex = /^#[0-9a-f]{6}$/i.test(value || '') ? value : '#7c5cff';
+  const hex = /^#[0-9a-f]{6}$/i.test(value || '') ? value : '#ff5c1c';
   return `<div class="f-color"><input type="color" ${attrs(scope, path)} data-kind="color" value="${hex}"><input class="f-hex" type="text" data-color-text="${scope}|${path}" value="${esc(value ?? '')}" placeholder="${esc(opts.placeholder || '#rrggbb')}" spellcheck="false"></div>`;
 }
 function lines(scope, path, arr, opts = {}) {
@@ -125,14 +125,14 @@ function elementPanel(sel_) {
   const content = meta.schema.map((f) => fieldRow(f, el.props?.[f.key], 'node', 'props.')).join('') || `<div class="f-note">This element has no content fields.</div>`;
 
   const bindInfo = el.bind
-    ? (() => { const v = vars.find((x) => x.name === el.bind); return v ? `<div class="f-note">Bound to <b style="color:#bfe9ff;font-family:var(--s-mono)">${esc(v.name)}</b> (${esc(VARIABLE_TYPES.find((t) => t.id === v.type)?.label || v.type)}). The runtime reads the variable default and writes every change back into <code style="font-family:var(--s-mono)">Win.Config.${esc(v.name)}</code>.</div>` : ''; })()
+    ? (() => { const v = vars.find((x) => x.name === el.bind); return v ? `<div class="f-note">Bound to <b style="color:var(--s-accent2);font-family:var(--s-mono)">${esc(v.name)}</b> (${esc(VARIABLE_TYPES.find((t) => t.id === v.type)?.label || v.type)}). The runtime reads the variable default and writes every change back into <code style="font-family:var(--s-mono)">Win.Config.${esc(v.name)}</code>.</div>` : ''; })()
     : `<div class="f-note">Not bound. Pick a variable so the runtime loads this control's state from <code style="font-family:var(--s-mono)">Win.Config</code> and stores changes there.</div>`;
   const returnsTable = ['multiselect', 'tags'].includes(el.type) && !(el.type === 'tags' && el.props.multi === false);
   const binding = `
     ${row('Variable', sel('node', 'bind', el.bind || '', [['', '— not bound —'], ...vars.map((v) => [v.name, `${v.name} · ${v.type}`])], { changeOnly: true }))}
     ${bindInfo}
     ${returnsTable ? `<div class="f-note">This control returns a table of selected options — bind it to a <b>List</b> variable so the runtime stores the selection in <code style="font-family:var(--s-mono)">Win.Config</code>.</div>` : ''}
-    <div class="f-note">Events: ${events.map((e) => `<code style="font-family:var(--s-mono);color:#9fe8ff">${e}</code>`).join(', ')} — handled in <code style="font-family:var(--s-mono)">main.lua</code>: <code style="font-family:var(--s-mono)">Win:On("${esc(el.id)}", "${events[0]}", function(value) ... end)</code></div>`;
+    <div class="f-note">Events: ${events.map((e) => `<code style="font-family:var(--s-mono);color:var(--s-accent2)">${e}</code>`).join(', ')} — handled in <code style="font-family:var(--s-mono)">main.lua</code>: <code style="font-family:var(--s-mono)">Win:On("${esc(el.id)}", "${events[0]}", function(value) ... end)</code></div>`;
 
   const style = STYLE_SCHEMA.map((f) => fieldRow(f, el.style?.[f.key], 'node', 'style.')).join('');
 
@@ -246,7 +246,7 @@ function varsPanel() {
     for (const t of state.project.tabs) for (const el of t.elements) if (el.bind === v.name) bound.push(`${t.name}/${el.type}`);
     const defCtl = v.type === 'bool' ? sw('vars', 'default', v.default === true)
       : v.type === 'number' ? num('vars', 'default', v.default, { step: 0.1 })
-      : v.type === 'color' ? color('vars', 'default', typeof v.default === 'string' ? v.default : '#7c5cff')
+      : v.type === 'color' ? color('vars', 'default', typeof v.default === 'string' ? v.default : '#ff5c1c')
       : v.type === 'list' ? inp('vars', 'default', Array.isArray(v.default) ? v.default.join(', ') : String(v.default ?? ''), { placeholder: 'one, two, three' })
       : inp('vars', 'default', v.default, { placeholder: 'value' });
     return `<div class="var-card" data-var-index="${i}">

@@ -1,6 +1,7 @@
 // js/tour.js — spotlight guided tour of the studio.
 
 import { state, select, setActiveTab } from './state.js';
+import { THEME_PRESETS } from './presets.js';
 import { icon } from './icons.js';
 import { toast } from './toast.js';
 
@@ -84,7 +85,7 @@ const STEPS = [
   },
   {
     target: '#inspector', icon: 'palette', label: 'Theme', placement: 'left',
-    title: '45 themes, every token editable',
+    title: `${Object.keys(THEME_PRESETS).length} themes, every token editable`,
     before: () => { homeWindowSettings(); state.ui.inspTab = 'theme'; refresh(); },
     html: `<p>Select the <b>Window</b> (click empty canvas or the structure tree) to reach Theme, Sounds, Variables and Project tabs.</p>
       <p><b>Theme</b> re-skins the window, every element and the exported theme table in one click. Fine-tune accent colors, surfaces, radius, glow, gradient angle and font — or override accent and background per element in the inspector.</p>`,

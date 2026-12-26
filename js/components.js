@@ -228,7 +228,7 @@ export const COMPONENTS = {
   colorpicker: {
     type: 'colorpicker', name: 'Color Picker', group: 'Inputs', icon: 'palette',
     hint: 'HSV picker with hex input — returns a Color3.',
-    defaults: { label: 'Highlight color', default: '#7c5cff', icon: '' },
+    defaults: { label: 'Highlight color', default: '#ff5c1c', icon: '' },
     schema: [
       { key: 'label', label: 'Label', kind: 'text' },
       { key: 'default', label: 'Default color', kind: 'color' },

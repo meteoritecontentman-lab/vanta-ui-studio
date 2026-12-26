@@ -107,9 +107,7 @@ export function renderMenubar() {
   root.innerHTML = menus().map((m) => `<div class="menu-item ${openId === m.id ? 'open' : ''}" data-menu="${m.id}">
       <button class="menu-title" type="button" data-menu-title="${m.id}">${esc(m.label)}</button>
       <div class="menu-drop">${m.items.map(renderItem).join('')}</div>
-    </div>`).join('') + `<div class="menubar-hints">
-      <span><b>Wheel</b> zoom</span><span><kbd>Space</kbd> + drag pan</span><span><b>MB1 drag</b> on empty canvas = box select</span><span><kbd>Shift</kbd> click to multi-select</span>
-    </div>`;
+    </div>`).join('');
 }
 
 export function closeMenus() {

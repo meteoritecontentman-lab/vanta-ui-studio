@@ -63,7 +63,7 @@ export function initialValue(el) {
     case 'input':
     case 'textarea': return typeof def === 'string' ? def : (p.default || '');
     case 'keybind': return typeof def === 'string' && def ? def : (p.default || 'RightShift');
-    case 'colorpicker': return /^#[0-9a-f]{3,8}$/i.test(def || '') ? def : (p.default || '#7c5cff');
+    case 'colorpicker': return /^#[0-9a-f]{3,8}$/i.test(def || '') ? def : (p.default || '#ff5c1c');
     case 'progress': return Number(p.value) || 0;
     case 'checkbox': return typeof def === 'boolean' ? def : !!p.checked;
     case 'radiogroup':

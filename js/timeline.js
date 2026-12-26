@@ -57,7 +57,7 @@ function keyEditorHTML(anim, ui) {
     <div class="tl-field"><label>Value <b>${round(key.v, 3)}</b></label>
       <div class="tl-slider-row"><input type="range" data-key-field="v" min="${meta.min}" max="${meta.max}" step="${meta.step}" value="${key.v}"><input type="number" data-key-field="v" min="${meta.min}" max="${meta.max}" step="${meta.step}" value="${round(key.v, 3)}"></div></div>
     <div class="tl-field"><label>Easing to next key</label>
-      <select data-key-field="ease" style="width:100%;height:28px;border-radius:7px;border:1px solid var(--s-line2);background:#101426;font-size:11.5px;padding:0 8px">${EASINGS.map((e) => `<option ${e === (key.ease || 'QuadOut') ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
+      <select data-key-field="ease" style="width:100%;height:28px;border-radius:7px;border:1px solid var(--s-line2);background:#181816;font-size:11.5px;padding:0 8px">${EASINGS.map((e) => `<option ${e === (key.ease || 'QuadOut') ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
     <button class="tl-btn danger" type="button" data-tl-act="del-key" style="width:100%;justify-content:center">${icon('trash', 12)} Delete keyframe</button>`;
 }
 

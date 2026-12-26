@@ -12,6 +12,7 @@ export const BASE_THEME = {
 const P = (name, tag, o) => ({ name, tag, ...BASE_THEME, ...o });
 
 export const THEME_PRESETS = {
+  vanta:       P('Vanta', 'Ink & signal orange', { accent: '#ff5c1c', accent2: '#ff8f3f', bg: '#121210', panel: '#171715', surface: '#1b1b18', element: '#20201d', elementHover: '#2a2a25', stroke: '#33332d', text: '#ecebe4', muted: '#96938a', radius: 8, glow: 0.22, angle: 135, accentInk: '#1a0b04' }),
   aurora:      P('Aurora Glass', 'Hero frost', {}),
   compkiller:  P('Compkiller', 'CS2-style crimson', { accent: '#ff3b4e', accent2: '#ff7a45', bg: '#0a0a0c', panel: '#101013', surface: '#151519', element: '#1b1b21', elementHover: '#26262e', stroke: '#2d2d36', muted: '#8a8a96', radius: 6, glow: 0.7, angle: 0 }),
   fluent:      P('Fluent', 'Frosted win11', { accent: '#0a84ff', accent2: '#4cc2ff', bg: '#16191d', panel: '#1e2227', surface: '#252a30', element: '#2c3239', elementHover: '#363d46', stroke: '#424a54', muted: '#a5b0bd', radius: 8, glow: 0.25, angle: 90 }),
@@ -62,16 +63,16 @@ export const THEME_PRESETS = {
 export const THEME_KEYS = ['accent', 'accent2', 'bg', 'panel', 'surface', 'element', 'elementHover', 'stroke', 'text', 'muted', 'danger', 'success', 'warning'];
 
 export const FONTS = [
-  { id: 'Gotham', label: 'Gotham — Roblox default', css: "'Inter', 'Gotham', system-ui, sans-serif", weight: 500, headingWeight: 700 },
-  { id: 'GothamBold', label: 'Gotham Bold — chunky', css: "'Inter', 'Gotham', system-ui, sans-serif", weight: 700, headingWeight: 800 },
-  { id: 'BuilderSans', label: 'Builder Sans — tech', css: "'Space Grotesk', 'Inter', sans-serif", weight: 500, headingWeight: 700 },
+  { id: 'Gotham', label: 'Gotham — Roblox default', css: "'Instrument Sans', 'Gotham', system-ui, sans-serif", weight: 500, headingWeight: 700 },
+  { id: 'GothamBold', label: 'Gotham Bold — chunky', css: "'Instrument Sans', 'Gotham', system-ui, sans-serif", weight: 700, headingWeight: 800 },
+  { id: 'BuilderSans', label: 'Builder Sans — tech', css: "'Space Grotesk', 'Instrument Sans', sans-serif", weight: 500, headingWeight: 700 },
   { id: 'SourceSans', label: 'Source Sans — fluent', css: "'Roboto', 'Segoe UI', sans-serif", weight: 500, headingWeight: 700 },
   { id: 'Roboto', label: 'Roboto — android', css: "'Roboto', system-ui, sans-serif", weight: 500, headingWeight: 700 },
-  { id: 'RobotoMono', label: 'Roboto Mono — terminal', css: "'JetBrains Mono', 'Roboto Mono', monospace", weight: 500, headingWeight: 700 },
-  { id: 'Ubuntu', label: 'Ubuntu — linux', css: "'Ubuntu', 'Inter', sans-serif", weight: 500, headingWeight: 700 },
-  { id: 'FredokaOne', label: 'Fredoka — playful', css: "'Fredoka', 'Inter', sans-serif", weight: 500, headingWeight: 600 },
-  { id: 'Rajdhani', label: 'Rajdhani — HUD', css: "'Rajdhani', 'Inter', sans-serif", weight: 600, headingWeight: 700 },
-  { id: 'Orbitron', label: 'Orbitron — sci-fi', css: "'Orbitron', 'Inter', sans-serif", weight: 500, headingWeight: 800 },
+  { id: 'RobotoMono', label: 'Roboto Mono — terminal', css: "'DM Mono', 'Roboto Mono', monospace", weight: 500, headingWeight: 700 },
+  { id: 'Ubuntu', label: 'Ubuntu — linux', css: "'Ubuntu', 'Instrument Sans', sans-serif", weight: 500, headingWeight: 700 },
+  { id: 'FredokaOne', label: 'Fredoka — playful', css: "'Fredoka', 'Instrument Sans', sans-serif", weight: 500, headingWeight: 600 },
+  { id: 'Rajdhani', label: 'Rajdhani — HUD', css: "'Rajdhani', 'Instrument Sans', sans-serif", weight: 600, headingWeight: 700 },
+  { id: 'Orbitron', label: 'Orbitron — sci-fi', css: "'Orbitron', 'Instrument Sans', sans-serif", weight: 500, headingWeight: 800 },
 ];
 
 export const fontMeta = (id) => FONTS.find((f) => f.id === id) || FONTS[0];
@@ -138,14 +139,14 @@ export const VARIABLE_TYPES = [
   { id: 'bool', label: 'Boolean', def: false },
   { id: 'number', label: 'Number', def: 0 },
   { id: 'string', label: 'String', def: '' },
-  { id: 'color', label: 'Color3', def: '#7c5cff' },
+  { id: 'color', label: 'Color3', def: '#ff5c1c' },
   { id: 'key', label: 'KeyCode', def: 'RightShift' },
   { id: 'list', label: 'List (table)', def: [] },
 ];
 
 export function makeTheme(presetId) {
-  const p = THEME_PRESETS[presetId] || THEME_PRESETS.aurora;
-  const theme = { preset: presetId in THEME_PRESETS ? presetId : 'aurora' };
+  const p = THEME_PRESETS[presetId] || THEME_PRESETS.vanta;
+  const theme = { preset: presetId in THEME_PRESETS ? presetId : 'vanta' };
   for (const k of Object.keys(BASE_THEME)) theme[k] = p[k];
   if (p.accentInk) theme.accentInk = p.accentInk; else theme.accentInk = '#ffffff';
   return theme;

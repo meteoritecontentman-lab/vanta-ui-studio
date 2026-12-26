@@ -8,6 +8,8 @@ Everything runs in the browser. No accounts, no server, no build step — it is 
 
 ![Vanta Studio designer](assets/screenshot-designer.png)
 
+The studio itself is drawn as a **workshop**, not a landing page: warm ink surfaces, hairline rules, a single signal orange, rulers around the dot-grid canvas, a menu bar and status bar like a desktop app. Type is Instrument Serif for the brand and headings, Instrument Sans for the interface and DM Mono for every number, ID and shortcut. The preview window's house theme, **Vanta**, carries the same ink-and-orange palette into the exported UI.
+
 ## What it does
 
 ### Canvas & editing
@@ -30,7 +32,7 @@ Everything runs in the browser. No accounts, no server, no build step — it is 
 Every element exposes content fields, variable binding, up to 14 style overrides (background, accent, text colour, border, radius, padding, font size/weight, icon, opacity, glow, alignment, full/half width) and animations. Half-width elements pair up two per row. Profile cards and the top-bar chip render the Roblox user (avatar via `GetUserThumbnailAsync`, display name, `@username`, status dot, optional user ID and badge chips); point a profile card at any `userId`.
 
 ### Look & feel
-- **45 theme presets** with original visual languages inspired by the libraries above (Compkiller, Fluent, Gamesense, Luna, Neverlose, Obsidian, Tokyo, Informant, Abyss, Akiri, Atlas, Bracket, Center, Cerberus, Criminality, Discord, Elerium, Engo, Finity, Flux, GameSneeze, Hydra, Jan, Ligma, Linoria, Luminosity, Mercury, Octernal, Orion, PPHud, Pepsi, Rayfield, Shadow, Splix, Vanis, Venus, Void, Yun, XSX, … plus Hologram, Synthwave, Carbon, Prism, Midnight Ember, Aurora Glass), each with colour tokens, radius, glow, gradient angle and 10 font choices. Every token is editable.
+- **46 theme presets** with original visual languages. The house theme is **Vanta** (warm ink + signal orange); the rest are inspired by the libraries above (Compkiller, Fluent, Gamesense, Luna, Neverlose, Obsidian, Tokyo, Informant, Abyss, Akiri, Atlas, Bracket, Center, Cerberus, Criminality, Discord, Elerium, Engo, Finity, Flux, GameSneeze, Hydra, Jan, Ligma, Linoria, Luminosity, Mercury, Octernal, Orion, PPHud, Pepsi, Rayfield, Shadow, Splix, Vanis, Venus, Void, Yun, XSX, … plus Hologram, Synthwave, Carbon, Prism, Midnight Ember), each with colour tokens, radius, glow, gradient angle and 10 font choices. Every token is editable.
 - **Window controls** — title, subtitle, footer, width/height, sidebar width, outer glow, gradient angle, background image, profile chip, search box, minimize/close buttons, accent line and the show/hide toggle key.
 - **Sounds** — nine configurable slots (hover, click, toggle on/off, window open/close, notification, error, success) with a built-in Roblox asset library, custom asset ID input, and a browser-synthesised preview so you can audition timing without Roblox.
 
@@ -130,8 +132,9 @@ The generated `README.md` covers the full API (`Win:On`, `Win:Config`, `Win:SetV
 ## Project layout
 
 ```
-index.html            app shell (top bar, menu bar, rails, canvas, timeline, modals)
-css/style.css         studio chrome, canvas components, tour, menus, live UI preview styles
+index.html            app shell (title bar, menu bar, rails, ruled canvas, timeline, status bar, modals)
+css/style.css         layout + canvas component + live UI preview styles (base layer)
+css/studio.css        the workshop skin: ink palette, type, flat panels, rulers, status bar, tour, menus
 js/app.js             palette, structure tree, tabs, zoom/pan, commands, context menu, modals, shortcuts
 js/menubar.js         desktop-style menu bar (Project / Edit / View / UI / Help)
 js/tour.js            spotlight guided tour

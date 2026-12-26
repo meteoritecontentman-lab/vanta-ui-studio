@@ -4,23 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vanta Studio — Roblox UI Library Designer</title>
-  <meta name="description" content="Vanta Studio is a free browser-based designer for Roblox user interfaces — script-hub menus, dashboards and control panels. 34 components, 45 themes, keyframe animations, variables and a guided tour; export a complete Lua UI library, hosting README and ZIP.">
-  <meta name="theme-color" content="#07080d">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='%230b0d16'/%3E%3Cpath d='M8 8l8 16 8-16' fill='none' stroke='url(%23g)' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <meta name="description" content="Vanta Studio is a free browser-based designer for Roblox user interfaces — script-hub menus, dashboards and control panels. 34 components, 46 themes, keyframe animations, variables and a guided tour; export a complete Lua UI library, hosting README and ZIP.">
+  <meta name="theme-color" content="#0e0e0d">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111110'/%3E%3Crect x='0.5' y='0.5' width='31' height='31' rx='5.5' fill='none' stroke='%233a3a33'/%3E%3Ctext x='16' y='24' text-anchor='middle' font-family='Georgia,serif' font-style='italic' font-size='22' fill='%23ff5c1c'%3EV%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Orbitron:wght@500;700;800&family=Rajdhani:wght@500;600;700&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&family=Ubuntu:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fredoka:wght@500;600&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Instrument+Serif:ital@0;1&family=Orbitron:wght@500;700;800&family=Rajdhani:wght@500;600;700&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&family=Ubuntu:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/studio.css">
 </head>
 <body>
   <div id="app">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 5l8 15 8-15" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-        <div class="brand-name">VANTA <span>STUDIO</span></div>
-        <div class="brand-sub">Roblox UI Designer</div>
+        <span class="brand-mark" aria-hidden="true">V</span>
+        <span class="brand-name">Vanta</span>
+        <span class="brand-sub">interface workshop</span>
       </div>
 
       <div class="proj-box">
@@ -91,9 +90,14 @@
           </div>
         </div>
 
-        <div class="viewport" id="viewport">
-          <div id="stage-wrap">
-            <div id="stage-plane"></div>
+        <div class="canvas-wrap" id="canvas-wrap">
+          <div class="ruler-corner"></div>
+          <div class="ruler-top"></div>
+          <div class="ruler-left"></div>
+          <div class="viewport" id="viewport">
+            <div id="stage-wrap">
+              <div id="stage-plane"></div>
+            </div>
           </div>
         </div>
 
@@ -102,6 +106,18 @@
 
       <aside class="right-rail" id="inspector"></aside>
     </main>
+
+    <footer class="statusbar" id="statusbar">
+      <span class="sb-dot" id="sb-dot"></span><span id="sb-state">saved</span>
+      <span class="sb-sep"></span><span id="sb-sel">window</span>
+      <span class="sb-right">
+        <span id="sb-count"></span>
+        <span class="sb-sep"></span>
+        <span id="sb-hints">wheel zoom · space+drag pan · drag empty canvas to select</span>
+        <span class="sb-sep"></span>
+        <span id="sb-zoom">100%</span>
+      </span>
+    </footer>
   </div>
 
   <div id="modal-root"></div>
