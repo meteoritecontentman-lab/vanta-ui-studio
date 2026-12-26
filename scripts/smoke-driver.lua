@@ -1,0 +1,174 @@
+-- scripts/smoke-driver.lua — appended after mock + standalone; exercises the Vanta window.
+local Win = BUILD_WINDOW_PLACEHOLDER
+assert(Win, "window was not created")
+assert(Win.Config, "missing Config")
+
+local spec = Win.Spec
+local stats = { elements = 0, registered = 0, anims = 0, fired = 0, values = 0 }
+
+-- 1. every page + element built
+for _, tab in ipairs(spec.tabs) do
+	local data = Win._pages[tab.id]
+	assert(data, "page missing for tab " .. tostring(tab.name))
+	assert(#data.items == #tab.elements, "element count mismatch on tab " .. tostring(tab.name))
+	for _, item in ipairs(data.items) do
+		stats.elements = stats.elements + 1
+		assert(item.frame, "element frame missing")
+		assert(Win._bases[item.frame] or item.el.type == "badge", "animation base position missing for " .. tostring(item.el.type))
+		if item.el.anims then for _ in ipairs(item.el.anims) do stats.anims = stats.anims + 1 end end
+	end
+	Win:SelectTab(tab.id)
+	assert(Win._activeTab == tab.id, "SelectTab failed for " .. tostring(tab.name))
+end
+assert(Win._activeTab == spec.tabs[#spec.tabs].id)
+
+-- 2. tab switch back to first (plays open animations again)
+Win:SelectTab(spec.tabs[1].id)
+
+-- 3. variable plumbing + bindings
+for _, v in ipairs(spec.variables) do
+	local before = Win:GetVar(v.name)
+	assert(before ~= nil, "variable missing: " .. v.name)
+end
+if Win.Config.aimbot_fov ~= nil then
+	Win:SetVar("aimbot_fov", 222)
+	assert(Win:GetVar("aimbot_fov") == 222, "SetVar/GetVar mismatch")
+	for _, item in ipairs(Win._pages[spec.tabs[2].id].items) do
+		if item.el.bind == "aimbot_fov" and item.get then
+			assert(item.get() == 222, "bound slider did not follow SetVar")
+			stats.values = stats.values + 1
+		end
+	end
+end
+if Win.Config.silent_aim ~= nil then
+	local got
+	Win:On("test_listener", "Changed", function(v) got = v end)
+	Win:_fire("test_listener", "Changed", 99)
+	assert(got == 99, "On/_fire failed")
+	stats.fired = stats.fired + 1
+end
+
+-- 4. callbacks: click buttons, toggle switches, type into inputs, fire keybinds
+local toggled, clicked, changed, boundKey = 0, 0, 0, nil
+for _, tab in ipairs(spec.tabs) do
+	local data = Win._pages[tab.id]
+	for _, item in ipairs(data.items) do
+		local el = item.el
+		if item.set then stats.registered = stats.registered + 1 end
+		if el.type == "button" then
+			Win:On(el.id, "Click", function() clicked = clicked + 1 end)
+			MOCK.fire(item.frame, "MouseButton1Click", MOCK.input("MouseButton1"))
+		elseif el.type == "toggle" then
+			Win:On(el.id, "Changed", function(v)
+				changed = changed + 1
+				if item.el.bind then assert(Win.Config[item.el.bind] == v, "toggle binding not written: " .. tostring(item.el.bind)) end
+			end)
+			local before = item.get()
+			MOCK.fire(item.frame, "InputBegan", MOCK.input("MouseButton1"))
+			assert(item.get() == not before, "toggle state did not flip for " .. el.id)
+			toggled = toggled + 1
+		elseif el.type == "keybind" then
+			Win:On(el.id, "Changed", function(k) boundKey = k end)
+			local chip = item.frame:FindFirstChild("Chip")
+			assert(chip, "keybind chip missing")
+			MOCK.fire(chip, "MouseButton1Click")
+			local kb = { UserInputType = Enum.UserInputType.Keyboard, KeyCode = Enum.KeyCode.G }
+			local uis = game:GetService("UserInputService")
+			MOCK.fire(uis, "InputBegan", kb, false)
+			assert(boundKey == Enum.KeyCode.G, "keybind did not capture G (got " .. tostring(boundKey) .. ")")
+			assert(Win.Config[el.bind] == Enum.KeyCode.G or not el.bind, "keybind binding not written")
+		elseif el.type == "dropdown" then
+			local box = item.frame:FindFirstChild("Box")
+			assert(box, "dropdown box missing")
+			MOCK.fire(box, "MouseButton1Click")
+			local list = item.frame.Parent:FindFirstChild(el.id .. "_List")
+			assert(list, "dropdown list not built")
+			local scroll = list:FindFirstChildOfClass("ScrollingFrame")
+			local opts = {}
+			for _, c in ipairs(scroll:GetChildren()) do
+				if c:IsA("TextButton") then table.insert(opts, c) end
+			end
+			assert(#opts >= 1, "dropdown has no option buttons")
+			local picked = nil
+			Win:On(el.id, "Changed", function(v) picked = v end)
+			local target = opts[math.min(2, #opts)]
+			MOCK.fire(target, "MouseButton1Click")
+			assert(picked == tostring(el.props.options[math.min(2, #opts)]), "dropdown selection did not fire Changed (got " .. tostring(picked) .. ")")
+			assert(item.get() == picked, "dropdown value mismatch")
+			if el.bind then assert(Win.Config[el.bind] == picked, "dropdown binding not written") end
+			stats.fired = stats.fired + 1
+		elseif el.type == "colorpicker" then
+			local sw = item.frame:FindFirstChild("Swatch")
+			assert(sw, "colorpicker swatch missing")
+			MOCK.fire(sw, "MouseButton1Click")
+			local popup = item.frame.Parent:FindFirstChild(el.id .. "_Picker")
+			assert(popup, "colorpicker popup did not open")
+			Win:SetValue(el.id, "#ff0000")
+			local c = item.get()
+			assert(typeof(c) == "Color3" and math.abs(c.R - 1) < 0.01 and c.G < 0.01, "colorpicker SetValue hex failed")
+			if el.bind then assert(typeof(Win.Config[el.bind]) == "Color3", "colorpicker binding not Color3") end
+			stats.values = stats.values + 1
+		elseif el.type == "input" or el.type == "textarea" then
+			local inner = item.frame:FindFirstChild("Box")
+			assert(inner, el.type .. " box missing")
+			local tb = inner:FindFirstChildOfClass("TextBox")
+			assert(tb, el.type .. " TextBox missing")
+			tb.Text = "typed value"
+			MOCK.fire(tb, "FocusLost", true)
+			assert(item.get() == "typed value", el.type .. " FocusLost did not commit")
+			if el.bind then assert(Win.Config[el.bind] == "typed value", el.type .. " binding not written") end
+			stats.values = stats.values + 1
+		elseif el.type == "slider" then
+			local track = item.frame:FindFirstChildOfClass("Frame")
+			assert(track, "slider track missing")
+			local before = item.get()
+			local sl = nil
+			Win:On(el.id, "Changed", function(v) sl = v end)
+			MOCK.fire(track, "InputBegan", MOCK.input("MouseButton1"))
+			MOCK.fire(game:GetService("UserInputService"), "InputEnded", MOCK.input("MouseButton1"))
+			assert(sl ~= nil, "slider drag did not fire Changed")
+			assert(item.get() ~= before or (tonumber(el.props.min) or 0) == (tonumber(el.props.max) or 100), "slider value did not move")
+			if el.bind then assert(Win.Config[el.bind] == item.get(), "slider binding not written") end
+			stats.values = stats.values + 1
+		elseif el.type == "progress" then
+			Win:SetValue(el.id, 50)
+			assert(item.get() == 50, "progress SetValue failed")
+			stats.values = stats.values + 1
+		end
+	end
+end
+assert(clicked > 0, "no button clicks fired")
+assert(toggled > 0, "no toggles flipped")
+
+-- 5. interactive API
+local slider = nil
+for _, tab in ipairs(spec.tabs) do
+	for _, item in ipairs(Win._pages[tab.id].items) do
+		if item.el.type == "slider" then slider = item break end
+	end
+	if slider then break end
+end
+if slider then
+	Win:SetValue(slider.el.id, 42)
+	local got = Win:GetValue(slider.el.id)
+	assert(type(got) == "number", "GetValue slider failed")
+	local entry = Win:GetElement(slider.el.id)
+	assert(entry and entry.Frame, "GetElement failed")
+end
+
+Win:Notify({ title = "Smoke", text = "notification path" })
+Win:Notify("plain string notification")
+Win:SetTitle("Smoke Test", "subtitle")
+Win:SetAccent("#22d3ee")
+assert(Win:GetVar(next(Win.Config) and next(Win.Config) or "") ~= nil or next(Win.Config) == nil, "GetVar failed")
+Win:Minimize(true)
+Win:Minimize(false)
+Win:Hide()
+assert(Win._visible == false)
+Win:Show()
+assert(Win._visible == true)
+Win:Toggle()
+Win:Toggle()
+Win:Destroy()
+
+print(string.format("SMOKE_OK elements=%d registered=%d anims=%d clicks=%d toggles=%d changed=%d", stats.elements, stats.registered, stats.anims, clicked, toggled, changed))

@@ -1,0 +1,11 @@
+{
+  "name": "vanta-ui-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Vanta Studio — browser-based designer for Roblox script-hub UIs. Static site: open index.html or serve with any static server.",
+  "scripts": {
+    "serve": "python3 -m http.server 8080",
+    "test": "node scripts/test-export.mjs"
+  }
+}

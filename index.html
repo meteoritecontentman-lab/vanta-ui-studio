@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vanta Studio — Roblox UI Library Designer</title>
+  <meta name="description" content="Vanta Studio is a free browser-based designer for Roblox script-hub UIs. Compose tabs, sliders, toggles, profile cards and more, animate them with keyframes, bind variables, then export a complete Lua library, hosting README and ZIP.">
+  <meta name="theme-color" content="#07080d">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='%230b0d16'/%3E%3Cpath d='M8 8l8 16 8-16' fill='none' stroke='url(%23g)' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Orbitron:wght@500;700;800&family=Rajdhani:wght@500;600;700&family=Roboto:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&family=Ubuntu:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 5l8 15 8-15" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <div class="brand-name">VANTA <span>STUDIO</span></div>
+        <div class="brand-sub">Roblox UI Designer</div>
+      </div>
+
+      <div class="proj-box">
+        <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>
+        <input id="proj-name" class="proj-name" type="text" value="Untitled Hub" spellcheck="false" autocomplete="off" aria-label="Project name">
+        <span class="proj-dirty" id="proj-dirty">saved · autosave</span>
+      </div>
+
+      <div class="top-actions">
+        <div class="tb-group">
+          <button class="tb-btn" id="btn-undo" type="button" title="Undo (Ctrl/Cmd+Z)">
+            <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg>Undo
+          </button>
+          <button class="tb-btn" id="btn-redo" type="button" title="Redo (Shift+Ctrl/Cmd+Z)">
+            <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg>Redo
+          </button>
+        </div>
+        <div class="tb-group">
+          <button class="tb-btn" id="btn-json" type="button" title="Download project JSON (Ctrl/Cmd+S)">
+            <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>Save .json
+          </button>
+          <button class="tb-btn" id="btn-import" type="button" title="Import a project .json">
+            <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Import
+          </button>
+        </div>
+        <button class="tb-btn accent-ghost" id="btn-docs" type="button" title="Field guide">
+          <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15c-1 2-1 4-1 4s2 0 4-1M9 15l-3-3c1-5 5-9 12-10-1 7-5 11-10 12l-2 2M15 9h.01"/></svg>Guide
+        </button>
+        <button class="tb-btn" id="btn-code" type="button" title="View generated Lua">
+          <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16"/></svg>Lua
+        </button>
+        <button class="tb-btn primary" id="btn-export" type="button" title="Export a hostable ZIP (Ctrl/Cmd+E)">
+          <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg>Export ZIP
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="left-rail">
+        <div class="rail-search">
+          <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input id="palette-search" type="text" placeholder="Search 18 components..." spellcheck="false" autocomplete="off" aria-label="Search components">
+        </div>
+        <div id="palette" class="palette"></div>
+        <div class="structure-wrap">
+          <div class="struct-head"><span>Structure</span><span class="struct-count" id="structure-count"></span></div>
+          <div id="structure" class="structure"></div>
+        </div>
+      </aside>
+
+      <section class="center">
+        <div class="canvas-toolbar">
+          <div id="tab-chips" class="tab-chips"></div>
+          <button class="tab-add" id="tab-add" type="button" title="Add a tab">
+            <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <div class="canvas-tools">
+            <div class="zoom-box">
+              <button class="zoom-btn" id="zoom-out" type="button" title="Zoom out">
+                <svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+              </button>
+              <span class="zoom-val" id="zoom-val">100%</span>
+              <button class="zoom-btn" id="zoom-in" type="button" title="Zoom in">
+                <svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+              </button>
+              <button class="zoom-btn" id="zoom-fit" type="button" title="Fit to screen">
+                <svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 00-2 2v3M16 3h3a2 2 0 012 2v3M8 21H5a2 2 0 01-2-2v-3M16 21h3a2 2 0 002-2v-3"/></svg>
+              </button>
+            </div>
+            <button class="mode-btn" id="mode-btn" type="button" title="Make the canvas interactive">
+              <svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 4l13 8-13 8V4z"/></svg>Interactive preview
+            </button>
+          </div>
+        </div>
+
+        <div class="viewport" id="viewport">
+          <div id="stage-wrap">
+            <div id="stage-plane"></div>
+          </div>
+        </div>
+
+        <div class="tl-drawer" id="timeline-drawer"></div>
+      </section>
+
+      <aside class="right-rail" id="inspector"></aside>
+    </main>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root"></div>
+  <input type="file" id="file-json" accept=".json,application/json" hidden>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
