@@ -696,7 +696,8 @@ export function toggleAgentPanel(force) {
   document.body.classList.toggle('agent-open', panelOpen);
   if (panelOpen) {
     renderTabBody();
-    if (!ws && wsState !== 'connecting') tryBridge(true);
+    // https pages cannot open ws://localhost, so only probe from http/file
+    if (!ws && wsState !== 'connecting' && location.protocol !== 'https:') tryBridge(true);
   }
   broadcastStatus();
 }
