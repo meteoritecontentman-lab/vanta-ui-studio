@@ -2,7 +2,7 @@
 
 import {
   state, activeTab, select, setActiveTab, findElement, resolvedTheme, makeElement, insertElementAt,
-  reorderElement, duplicateElement, deleteElement, moveElement,
+  reorderElement, duplicateElement, deleteElement, moveElement, toggleInSelection, selectMany, reorderGroup, activeTab as getActiveTab,
 } from './state.js';
 import { icon } from './icons.js';
 import { playTrigger, playDOMAnim, stopAnims } from './anim.js';
@@ -11,10 +11,15 @@ import { toast } from './toast.js';
 
 const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+const STAR_SVG = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1L12 2z"/></svg>';
 
 let root = null;
 let sliderDrag = null;
 let lastHover = null;
+let suppressClickUntil = 0;
+let marquee = null;
+let marqueeSuppressUntil = 0;
+let lastClick = { id: null, t: 0 };
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -60,6 +65,38 @@ export function initialValue(el) {
     case 'keybind': return typeof def === 'string' && def ? def : (p.default || 'RightShift');
     case 'colorpicker': return /^#[0-9a-f]{3,8}$/i.test(def || '') ? def : (p.default || '#7c5cff');
     case 'progress': return Number(p.value) || 0;
+    case 'checkbox': return typeof def === 'boolean' ? def : !!p.checked;
+    case 'radiogroup':
+    case 'segmented': {
+      const opts = Array.isArray(p.options) ? p.options : [];
+      if (typeof def === 'string' && opts.includes(def)) return def;
+      if (opts.includes(p.default)) return p.default;
+      return opts[0] || '';
+    }
+    case 'multiselect': {
+      const opts = Array.isArray(p.options) ? p.options : [];
+      const src = Array.isArray(def) ? def : (Array.isArray(p.default) ? p.default : []);
+      return opts.filter((o) => src.includes(o));
+    }
+    case 'tags': {
+      const opts = Array.isArray(p.options) ? p.options : [];
+      const src = (Array.isArray(def) || typeof def === 'string') ? def : (p.default || []);
+      const arr = Array.isArray(src) ? src : [src];
+      const picked = opts.filter((o) => arr.includes(o));
+      return p.multi === false ? (picked[0] || '') : picked;
+    }
+    case 'stepper': {
+      const min = p.min === '' || p.min === undefined || p.min === null ? 0 : Number(p.min);
+      const max = Math.max(min, p.max === '' || p.max === undefined || p.max === null ? 100 : Number(p.max));
+      const raw = typeof def === 'number' ? def : Number(p.value) || 0;
+      return clamp(raw, min, max);
+    }
+    case 'search': return typeof def === 'string' ? def : (p.default || '');
+    case 'rating': {
+      const max = Math.max(2, Number(p.max) || 5);
+      const raw = typeof def === 'number' ? def : Number(p.default) || 0;
+      return clamp(Math.round(raw), 0, max);
+    }
     default: return undefined;
   }
 }
@@ -246,25 +283,148 @@ function innerElement(el, pv) {
         ${pv ? `<label class="swatch" style="background:${esc(val)}"><input class="pv-color" type="color" value="${esc(val)}"></label>` : `<span class="swatch" style="background:${esc(val)}"></span>`}
       </div>`;
     }
+    case 'spacer':
+      return `<div class="spacer" style="height:${Math.max(4, Number(p.height) || 24)}px"></div>`;
+    case 'checkbox': {
+      const on = pv ? !!previewVal(el) : !!initialValue(el);
+      return `<div class="row">${labelRow(p.label, p.desc, p.icon, 54)}<span class="cbox ${on ? 'on' : ''}"><span class="cbox-tick"></span></span></div>`;
+    }
+    case 'radiogroup': {
+      const val = pv ? previewVal(el) : initialValue(el);
+      const opts = Array.isArray(p.options) ? p.options : [];
+      return `<div class="radio-card">
+        ${p.label ? `<div class="radio-label">${p.icon ? icon(p.icon, 13) : ''}${esc(p.label)}</div>` : ''}
+        <div class="radio-opts ${p.inline ? 'inline' : ''}">${opts.map((o) => `<span class="radio-opt ${o === val ? 'on' : ''}" data-value="${esc(o)}"><span class="radio-dot"></span><span class="radio-txt">${esc(o)}</span></span>`).join('')}</div>
+      </div>`;
+    }
+    case 'segmented': {
+      const val = pv ? previewVal(el) : initialValue(el);
+      const opts = Array.isArray(p.options) ? p.options : [];
+      return `<div class="seg-row"><span class="seg-label">${p.icon ? icon(p.icon, 13) : ''}${esc(p.label)}</span>
+        <div class="seg-track">${opts.map((o) => `<span class="seg-opt ${o === val ? 'on' : ''}" data-value="${esc(o)}">${esc(o)}</span>`).join('')}</div></div>`;
+    }
+    case 'multiselect': {
+      const val = pv ? previewVal(el) : initialValue(el);
+      const sel = Array.isArray(val) ? val : [];
+      const opts = Array.isArray(p.options) ? p.options : [];
+      const summary = sel.length === 0 ? 'None' : sel.length === 1 ? sel[0] : `${sel.length} selected`;
+      return `<div class="dd msel">
+        <span class="dd-label">${p.icon ? icon(p.icon, 13) : ''}${esc(p.label)}</span>
+        <div class="ms-box" role="button"><span class="ms-summary ${sel.length ? '' : 'muted'}">${esc(summary)}</span><span class="dd-chev">${icon('chevron', 14)}</span></div>
+        ${pv ? `<div class="ms-menu">${opts.map((o) => `<div class="ms-opt ${sel.includes(o) ? 'sel' : ''}" data-value="${esc(o)}"><span class="ms-check"><span class="ms-tick"></span></span><span class="ms-txt">${esc(o)}</span></div>`).join('')}</div>` : ''}
+      </div>`;
+    }
+    case 'tags': {
+      const val = pv ? previewVal(el) : initialValue(el);
+      const arr = Array.isArray(val) ? val : (val ? [val] : []);
+      const opts = Array.isArray(p.options) ? p.options : [];
+      return `<div class="tag-card">${p.label ? `<div class="tag-label">${p.icon ? icon(p.icon, 13) : ''}${esc(p.label)}</div>` : ''}
+        <div class="tag-row">${opts.map((o) => `<span class="tag ${arr.includes(o) ? 'on' : ''}" data-value="${esc(o)}">${esc(o)}</span>`).join('')}</div></div>`;
+    }
+    case 'stepper': {
+      const val = pv ? previewVal(el) : initialValue(el);
+      const decimals = (String(p.step ?? '1').split('.')[1] || '').length;
+      return `<div class="st-row"><span class="st-label">${p.icon ? icon(p.icon, 13) : ''}${esc(p.label)}</span>
+        <div class="st-ctl"><span class="st-btn" data-dir="-1">&#8722;</span><span class="st-val">${fmtNum(val, decimals)}${esc(p.suffix || '')}</span><span class="st-btn" data-dir="1">+</span></div></div>`;
+    }
+    case 'search': {
+      const val = pv ? previewVal(el) : initialValue(el);
+      return `<div class="search-card"><span class="search-ic">${icon('search', 15)}</span>
+        ${pv ? `<input class="pv-input pv-search-input" type="text" value="${esc(val)}" placeholder="${esc(p.placeholder || 'Search...')}" spellcheck="false" autocomplete="off">`
+        : `<span class="search-fake ${val ? '' : 'ph'}">${esc(val || p.placeholder || 'Search...')}</span>`}
+      </div>`;
+    }
+    case 'rating': {
+      const max = Math.max(2, Math.round(Number(p.max) || 5));
+      const val = pv ? Math.round(previewVal(el)) : Math.round(initialValue(el));
+      return `<div class="rate-row"><span class="rate-label">${p.icon ? icon(p.icon, 13) : ''}${esc(p.label)}</span>
+        <div class="rate-stars">${Array.from({ length: max }, (_, i) => `<span class="rate-star ${i < val ? 'on' : ''}" data-value="${i + 1}">${STAR_SVG}</span>`).join('')}</div></div>`;
+    }
+    case 'keyvalue': {
+      const rows = String(p.rows || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+        const parts = l.split('|').map((s) => s.trim());
+        return [parts[0] || '', parts.slice(1).join(' | ')];
+      });
+      return `<div class="kv-card">${p.title ? `<div class="kv-title">${esc(p.title)}</div>` : ''}${rows.map(([a, b]) => `<div class="kv-row"><span class="kv-k">${esc(a)}</span><span class="kv-v">${esc(b)}</span></div>`).join('')}</div>`;
+    }
+    case 'table': {
+      const headers = String(p.headers || '').split('|').map((s) => s.trim());
+      const rows = String(p.rows || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split('|').map((s) => s.trim()));
+      let cols = Math.max(1, headers.length);
+      for (const r of rows) cols = Math.max(cols, r.length);
+      while (headers.length < cols) headers.push('');
+      const striped = p.striped !== false;
+      return `<div class="tbl-card">${p.title ? `<div class="tbl-title">${esc(p.title)}</div>` : ''}
+        <div class="tbl-grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">
+          ${headers.map((h) => `<div class="tbl-h">${esc(String(h).toUpperCase())}</div>`).join('')}
+          ${(rows.length ? rows : [[]]).map((r, ri) => Array.from({ length: cols }, (_, ci) => `<div class="tbl-c ${ci === 0 ? 'first' : ''} ${striped && ri % 2 === 1 ? 'odd' : ''}">${esc(r[ci] || '')}</div>`).join('')).join('')}
+        </div></div>`;
+    }
+    case 'codeblock': {
+      const codeLines = String(p.code || '').split('\n').slice(0, 16);
+      return `<div class="cb-card">
+        <div class="cb-head"><span class="cb-title">${esc(p.title || 'code')}</span>
+          <span class="cb-right">${p.lang ? `<span class="cb-lang">${esc(String(p.lang).toUpperCase())}</span>` : ''}${p.copy !== false ? `<button class="cb-copy" type="button">${icon('copy', 11)} Copy</button>` : ''}</span></div>
+        <div class="cb-body">${codeLines.map((l, i) => `<div class="cb-line"><span class="cb-ln">${i + 1}</span><span class="cb-code">${esc(l) || '&nbsp;'}</span></div>`).join('')}</div>
+      </div>`;
+    }
+    case 'console': {
+      const lines = String(p.lines || '').split('\n');
+      const parsed = lines.map((l) => {
+        const m = /^\s*\[(\w+)\]\s*(.*)$/.exec(l);
+        if (m) {
+          const tag = m[1].toLowerCase();
+          const cls = ['ok', 'success'].includes(tag) ? 'success' : ['warn', 'warning'].includes(tag) ? 'warning' : ['error', 'fail'].includes(tag) ? 'danger' : tag === 'info' ? 'info' : 'plain';
+          return { pre: `[${m[1]}]`, text: m[2], cls };
+        }
+        return { pre: '', text: l, cls: 'plain' };
+      });
+      return `<div class="con-card" style="height:${clamp(Number(p.height) || 120, 70, 260) + 12}px"><div class="con-head"><span class="con-title">${esc(p.title || 'Console')}</span><span class="con-dots"><i></i><i></i><i></i></span></div>
+        <div class="con-body">${parsed.map((l) => `<div class="con-line ${l.cls}">${l.pre ? `<span class="con-pre">${esc(l.pre)}</span>` : ''}<span class="con-txt">${esc(l.text)}</span></div>`).join('')}</div></div>`;
+    }
+    case 'spinner': {
+      const size = clamp(Number(p.size) || 20, 12, 40);
+      return `<div class="spin-row ${toneClass(p.tone)}"><span class="spin-ring" style="width:${size}px;height:${size}px"></span><span class="spin-label">${esc(p.label || 'Loading...')}</span></div>`;
+    }
+    case 'promo':
+      return `<div class="promo ${toneClass(p.tone)}">
+        <div class="promo-top"><span class="promo-tag">${esc(String(p.tag || 'NEW').toUpperCase())}</span><span class="promo-ic">${icon(p.icon || 'megaphone', 15)}</span></div>
+        <div class="promo-title">${esc(p.title)}</div><div class="promo-text">${esc(p.text)}</div>
+        <button class="promo-btn" type="button">${esc(p.button || 'Open')}</button>
+      </div>`;
+    case 'chart': {
+      const values = String(p.values || '').split(',').map((s) => Number(s.trim()) || 0);
+      const list = values.length ? values : [0];
+      const maxV = Math.max(1, ...list);
+      return `<div class="chart ${toneClass(p.tone)}">
+        <div class="chart-top"><span class="chart-label">${p.icon ? icon(p.icon, 13) : ''}${esc(p.label)}</span><span class="chart-max">max ${Math.max(...list)}${esc(p.suffix || '')}</span></div>
+        <div class="chart-bars" style="height:${clamp(Number(p.height) || 82, 40, 200)}px">${list.map((v) => `<div class="chart-bar" style="height:${Math.max(2, clamp(v / maxV, 0, 1) * 100)}%" title="${v}${esc(p.suffix || '')}"></div>`).join('')}</div>
+      </div>`;
+    }
     default:
       return `<div class="lab"><span>${esc(el.type)}</span></div>`;
   }
 }
 
-function elementHTML(el, pv, selected) {
+function elementHTML(el, pv) {
   const s = el.style || {};
   const span = s.span === 'half' ? 'half' : 'full';
   const align = s.align || 'left';
+  const multi = state.ui.multi || [];
+  const selected = !pv && (multi.includes(el.id) || state.selectedId === 'el:' + el.id);
+  const isPrimary = state.selectedId === 'el:' + el.id;
+  const showTools = selected && (multi.length <= 1 || isPrimary);
   const cls = ['el', `el-${el.type}`, `span-${span}`, `align-${align}`];
   if (selected) cls.push('selected');
+  if (selected && multi.length > 1) cls.push('multi');
   if (pv) cls.push('pv');
   const vars = elementVars(el);
   const bindChip = !pv && el.bind ? `<span class="bind-chip">var · ${esc(el.bind)}</span>` : '';
-  const tools = !pv ? `<span class="el-tools">
+  const tools = !pv && showTools ? `<span class="el-tools">
       <button class="el-tool" data-act="up" title="Move up">${icon('arrowUp', 12)}</button>
       <button class="el-tool" data-act="down" title="Move down">${icon('arrowDown', 12)}</button>
-      <button class="el-tool" data-act="dup" title="Duplicate">${icon('copy', 12)}</button>
-      <button class="el-tool danger" data-act="del" title="Delete">${icon('trash', 12)}</button>
+      <button class="el-tool" data-act="dup" title="Duplicate (Ctrl/Cmd+D)">${icon('copy', 12)}</button>
+      <button class="el-tool danger" data-act="del" title="Delete (Del)">${icon('trash', 12)}</button>
     </span>` : '';
   const drag = !pv ? 'draggable="true"' : '';
   return `<div class="${cls.join(' ')}" data-id="${el.id}" data-type="${el.type}" ${drag} style="${vars}">
@@ -300,7 +460,7 @@ function windowHTML(theme, pv) {
 
   const elements = tab ? tab.elements : [];
   const pageHTML = elements.length
-    ? elements.map((el) => elementHTML(el, pv, !pv && state.selectedId === 'el:' + el.id)).join('')
+    ? elements.map((el) => elementHTML(el, pv)).join('')
     : `<div class="empty-page">
         <div class="empty-ic">${icon('layers', 26)}</div>
         <div class="empty-title">${pv ? 'This tab is empty' : 'Drop components here'}</div>
@@ -420,6 +580,11 @@ export function playPreviewAnims(includeWindow) {
 function onClick(e) {
   if (!root) return;
   const pv = state.ui.preview;
+  if (!pv && performance.now() < marqueeSuppressUntil) {
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
 
   if (pv && e.target.closest('.reopen-btn')) {
     const win = document.getElementById('app-window');
@@ -466,9 +631,22 @@ function onClick(e) {
 
   const elDom = e.target.closest('.el');
   if (elDom) {
-    select('el:' + elDom.dataset.id);
+    const id = elDom.dataset.id;
+    const now = performance.now();
+    // Double-click = quick edit. The first click re-renders the canvas, so detect the
+    // second click here instead of relying on the browser's dblclick target.
+    if (!e.shiftKey && (e.detail >= 2 || (lastClick.id === id && now - lastClick.t < 430))) {
+      lastClick = { id: null, t: 0 };
+      if (!(state.selectedId === 'el:' + id && state.ui.multi.length === 1)) select('el:' + id);
+      window.dispatchEvent(new CustomEvent('vanta:quick-edit', { detail: { id } }));
+      return;
+    }
+    lastClick = { id, t: now };
+    if (e.shiftKey) toggleInSelection(id);
+    else select('el:' + id);
     return;
   }
+  lastClick = { id: null, t: 0 };
   select('window');
 }
 
@@ -481,6 +659,165 @@ function handlePreviewClick(e, win) {
   if (e.target.closest('.app-min')) {
     win.classList.toggle('minimized');
     slotSound('click');
+    return;
+  }
+
+  // ---- extended controls ----------------------------------------------------
+  const msOpt = e.target.closest('.ms-opt');
+  if (msOpt) {
+    const dom = msOpt.closest('.el-multiselect');
+    const hit = dom && findElement(dom.dataset.id);
+    if (!hit) return;
+    const cur = Array.isArray(previewVal(hit.el)) ? [...previewVal(hit.el)] : [];
+    const v = msOpt.dataset.value;
+    const i = cur.indexOf(v);
+    if (i >= 0) cur.splice(i, 1); else cur.push(v);
+    state.ui.previewVals[hit.el.id] = cur;
+    msOpt.classList.toggle('sel', cur.includes(v));
+    const summary = dom.querySelector('.ms-summary');
+    if (summary) {
+      summary.textContent = cur.length === 0 ? 'None' : cur.length === 1 ? cur[0] : `${cur.length} selected`;
+      summary.classList.toggle('muted', cur.length === 0);
+    }
+    setPreviewValue(hit.el, cur);
+    slotSound('click');
+    playTrigger(dom, hit.el, 'click');
+    if (hit.el.bind) toast(`${hit.el.bind} → ${cur.length ? cur.join(', ') : 'none'}`, { duration: 1600 });
+    return;
+  }
+  const msBox = e.target.closest('.ms-box');
+  if (msBox) {
+    const dom = msBox.closest('.el-multiselect');
+    document.querySelectorAll('.el-dropdown.open, .el-multiselect.open').forEach((d) => { if (d !== dom) d.classList.remove('open'); });
+    dom.classList.toggle('open');
+    slotSound('click');
+    return;
+  }
+  const chk = e.target.closest('.el-checkbox');
+  if (chk) {
+    const hit = findElement(chk.dataset.id);
+    if (!hit) return;
+    const next = !previewVal(hit.el);
+    state.ui.previewVals[hit.el.id] = next;
+    chk.querySelector('.cbox')?.classList.toggle('on', next);
+    setPreviewValue(hit.el, next);
+    slotSound(next ? 'toggleOn' : 'toggleOff');
+    playTrigger(chk, hit.el, 'click');
+    if (hit.el.bind) toast(`${hit.el.bind} → ${next}`, { duration: 1400 });
+    return;
+  }
+  const radioOpt = e.target.closest('.radio-opt');
+  if (radioOpt) {
+    const dom = radioOpt.closest('.el-radiogroup');
+    const hit = dom && findElement(dom.dataset.id);
+    if (!hit) return;
+    const val = radioOpt.dataset.value;
+    state.ui.previewVals[hit.el.id] = val;
+    dom.querySelectorAll('.radio-opt').forEach((o) => o.classList.toggle('on', o === radioOpt));
+    setPreviewValue(hit.el, val);
+    slotSound('click');
+    playTrigger(dom, hit.el, 'click');
+    if (hit.el.bind) toast(`${hit.el.bind} → ${val}`, { duration: 1400 });
+    return;
+  }
+  const segOpt = e.target.closest('.seg-opt');
+  if (segOpt) {
+    const dom = segOpt.closest('.el-segmented');
+    const hit = dom && findElement(dom.dataset.id);
+    if (!hit) return;
+    const val = segOpt.dataset.value;
+    state.ui.previewVals[hit.el.id] = val;
+    dom.querySelectorAll('.seg-opt').forEach((o) => o.classList.toggle('on', o === segOpt));
+    setPreviewValue(hit.el, val);
+    slotSound('click');
+    playTrigger(dom, hit.el, 'click');
+    if (hit.el.bind) toast(`${hit.el.bind} → ${val}`, { duration: 1400 });
+    return;
+  }
+  const tagEl = e.target.closest('.tag');
+  if (tagEl) {
+    const dom = tagEl.closest('.el-tags');
+    const hit = dom && findElement(dom.dataset.id);
+    if (!hit) return;
+    const v = tagEl.dataset.value;
+    const multi = hit.el.props.multi !== false;
+    let next;
+    if (multi) {
+      const cur = Array.isArray(previewVal(hit.el)) ? [...previewVal(hit.el)] : [];
+      const i = cur.indexOf(v);
+      if (i >= 0) cur.splice(i, 1); else cur.push(v);
+      next = cur;
+    } else {
+      next = previewVal(hit.el) === v ? '' : v;
+    }
+    state.ui.previewVals[hit.el.id] = next;
+    const activeArr = Array.isArray(next) ? next : (next ? [next] : []);
+    dom.querySelectorAll('.tag').forEach((t) => t.classList.toggle('on', activeArr.includes(t.dataset.value)));
+    setPreviewValue(hit.el, next);
+    slotSound('click');
+    playTrigger(dom, hit.el, 'click');
+    if (hit.el.bind) toast(`${hit.el.bind} → ${Array.isArray(next) ? (next.length ? next.join(', ') : 'none') : (next || 'none')}`, { duration: 1500 });
+    return;
+  }
+  const stBtn = e.target.closest('.st-btn');
+  if (stBtn) {
+    const dom = stBtn.closest('.el-stepper');
+    const hit = dom && findElement(dom.dataset.id);
+    if (!hit) return;
+    const p = hit.el.props;
+    const min = Number.isFinite(Number(p.min)) && p.min !== '' && p.min !== null ? Number(p.min) : 0;
+    let max = Number.isFinite(Number(p.max)) && p.max !== '' && p.max !== null ? Number(p.max) : 100;
+    if (max < min) max = min;
+    const step = Number(p.step) > 0 ? Number(p.step) : 1;
+    const dir = Number(stBtn.dataset.dir) || 1;
+    let v = previewVal(hit.el) + dir * step;
+    v = min + Math.round((v - min) / step) * step;
+    v = clamp(Math.round(v * 10000) / 10000, min, max);
+    state.ui.previewVals[hit.el.id] = v;
+    const dec = (String(p.step ?? '1').split('.')[1] || '').length;
+    const valEl = dom.querySelector('.st-val');
+    if (valEl) valEl.textContent = `${fmtNum(v, dec)}${p.suffix || ''}`;
+    setPreviewValue(hit.el, v);
+    slotSound('click');
+    playTrigger(dom, hit.el, 'click');
+    if (hit.el.bind) toast(`${hit.el.bind} → ${v}`, { duration: 1400 });
+    return;
+  }
+  const starEl = e.target.closest('.rate-star');
+  if (starEl) {
+    const dom = starEl.closest('.el-rating');
+    const hit = dom && findElement(dom.dataset.id);
+    if (!hit) return;
+    const v = Number(starEl.dataset.value) || 0;
+    state.ui.previewVals[hit.el.id] = v;
+    dom.querySelectorAll('.rate-star').forEach((s) => s.classList.toggle('on', Number(s.dataset.value) <= v));
+    setPreviewValue(hit.el, v);
+    slotSound('click');
+    playTrigger(dom, hit.el, 'click');
+    if (hit.el.bind) toast(`${hit.el.bind} → ${v}`, { duration: 1400 });
+    return;
+  }
+  const promoBtn = e.target.closest('.promo-btn');
+  if (promoBtn) {
+    const dom = promoBtn.closest('.el-promo');
+    const hit = dom && findElement(dom.dataset.id);
+    if (hit) {
+      slotSound('click');
+      playTrigger(dom, hit.el, 'click');
+      toast(`Event fired · ${hit.el.id} → Click "${hit.el.props.button || ''}"`, { duration: 1900 });
+    }
+    return;
+  }
+  const cbCopy = e.target.closest('.cb-copy');
+  if (cbCopy) {
+    const dom = cbCopy.closest('.el-codeblock');
+    const hit = dom && findElement(dom.dataset.id);
+    if (hit) {
+      const code = String(hit.el.props.code || '');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(() => toast(`Copied ${hit.el.props.title || 'snippet'}`, { tone: 'good' })).catch(() => {});
+      else toast('Clipboard unavailable in this browser', { tone: 'warn' });
+      slotSound('click');
+    }
     return;
   }
 
@@ -660,7 +997,7 @@ function onMouseOver(e) {
   lastHover = dom;
   const hit = findElement(dom.dataset.id);
   if (!hit) return;
-  if (['button', 'toggle', 'dropdown', 'slider', 'keybind', 'input', 'colorpicker', 'textarea'].includes(hit.el.type)) slotSound('hover');
+  if (['button', 'toggle', 'dropdown', 'slider', 'keybind', 'input', 'colorpicker', 'textarea', 'checkbox', 'radiogroup', 'segmented', 'multiselect', 'tags', 'stepper', 'search', 'rating', 'promo', 'codeblock'].includes(hit.el.type)) slotSound('hover');
   for (const a of hit.el.anims || []) if ((a.trigger || 'open') === 'hover') playDOMAnim(dom, a);
 }
 function onMouseOut(e) {
@@ -690,9 +1027,17 @@ function onDragStart(e) {
   if (state.ui.preview) return;
   const dom = e.target.closest('.el');
   if (!dom || e.target.closest('.el-tool')) { e.preventDefault(); return; }
-  state.ui.dragging = { kind: 'move', id: dom.dataset.id };
+  const id = dom.dataset.id;
+  const multi = state.ui.multi || [];
+  if (multi.length > 1 && multi.includes(id)) {
+    const tab = getActiveTab();
+    const ids = tab.elements.filter((el) => multi.includes(el.id)).map((el) => el.id);
+    state.ui.dragging = { kind: 'move-group', ids, lead: id };
+  } else {
+    state.ui.dragging = { kind: 'move', id };
+  }
   e.dataTransfer.effectAllowed = 'move';
-  e.dataTransfer.setData('text/plain', dom.dataset.id);
+  e.dataTransfer.setData('text/plain', id);
   dom.classList.add('drag-src');
 }
 
@@ -705,6 +1050,7 @@ function onDragOver(e) {
   clearDropUi();
   if (target) {
     if (drag.kind === 'move' && target.dataset.id === drag.id) return;
+    if (drag.kind === 'move-group' && drag.ids.includes(target.dataset.id)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = drag.kind === 'move' ? 'move' : 'copy';
     const rect = target.getBoundingClientRect();
@@ -754,6 +1100,10 @@ function onDrop(e) {
     if (from < 0) return;
     let to = target.page ? tab.elements.length : targetIndex + (target.after ? 1 : 0);
     reorderElement(drag.id, to);
+  } else if (drag.kind === 'move-group') {
+    if (target.id && drag.ids.includes(target.id)) return;
+    const to = target.page ? tab.elements.length : targetIndex + (target.after ? 1 : 0);
+    reorderGroup(drag.ids, to);
   } else if (drag.kind === 'new') {
     let index = target.page ? tab.elements.length : targetIndex + (target.after ? 1 : 0);
     index = clamp(index, 0, tab.elements.length);
@@ -767,11 +1117,74 @@ function onDragEnd() {
   state.ui.dropTarget = null;
 }
 
+// ---------------------------------------------------------------------------
+// marquee selection (hold MB1 on empty canvas and drag a box)
+// ---------------------------------------------------------------------------
+
+function canStartMarquee(target) {
+  if (state.ui.preview) return false;
+  if (document.getElementById('viewport')?.classList.contains('pan-ready')) return false;
+  if (target.closest('input, textarea, select, button, a, .el, .el-tools, .side-tab, .pv-hud, .reopen-btn, .tl-drawer')) return false;
+  if (target.closest('#app-window')) return !!target.closest('.page, .app-content, .empty-page, .app-body, .app-top, .app-side');
+  return !!target.closest('#stage-wrap, #viewport');
+}
+
+function onMarqueeDown(e) {
+  if (e.button !== 0 || !canStartMarquee(e.target)) return;
+  const vp = document.getElementById('viewport');
+  const start = { x: e.clientX, y: e.clientY };
+  let moved = false;
+  let boxEl = null;
+  const onMove = (ev) => {
+    const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+    if (!moved && Math.hypot(dx, dy) < 5) return;
+    moved = true;
+    if (!boxEl) {
+      boxEl = document.createElement('div');
+      boxEl.className = 'marquee';
+      vp.appendChild(boxEl);
+      document.body.classList.add('marquee-active');
+    }
+    const vr = vp.getBoundingClientRect();
+    const x1 = start.x - vr.left + vp.scrollLeft;
+    const y1 = start.y - vr.top + vp.scrollTop;
+    const x2 = ev.clientX - vr.left + vp.scrollLeft;
+    const y2 = ev.clientY - vr.top + vp.scrollTop;
+    boxEl.style.left = `${Math.min(x1, x2)}px`;
+    boxEl.style.top = `${Math.min(y1, y2)}px`;
+    boxEl.style.width = `${Math.abs(x2 - x1)}px`;
+    boxEl.style.height = `${Math.abs(y2 - y1)}px`;
+  };
+  const onUp = (ev) => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    document.body.classList.remove('marquee-active');
+    if (!moved) { if (boxEl) boxEl.remove(); return; }
+    marqueeSuppressUntil = performance.now() + 200;
+    const rect = {
+      left: Math.min(start.x, ev.clientX), right: Math.max(start.x, ev.clientX),
+      top: Math.min(start.y, ev.clientY), bottom: Math.max(start.y, ev.clientY),
+    };
+    const ids = [];
+    document.querySelectorAll('#app-window .page .el').forEach((dom) => {
+      const r = dom.getBoundingClientRect();
+      const hit = !(r.right < rect.left || r.left > rect.right || r.bottom < rect.top || r.top > rect.bottom);
+      if (hit) ids.push(dom.dataset.id);
+    });
+    if (boxEl) boxEl.remove();
+    if (ids.length) selectMany(ids, ids[0]);
+    else select('window');
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+}
+
 export function initCanvasEvents() {
   const host = document.getElementById('viewport');
   if (!host) return;
   host.addEventListener('click', onClick);
   host.addEventListener('pointerdown', onPointerDown);
+  host.addEventListener('pointerdown', onMarqueeDown);
   host.addEventListener('input', onInput);
   host.addEventListener('change', onInput);
   window.addEventListener('keydown', onKeyDown, true);

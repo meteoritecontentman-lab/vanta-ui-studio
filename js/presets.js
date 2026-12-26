@@ -140,6 +140,7 @@ export const VARIABLE_TYPES = [
   { id: 'string', label: 'String', def: '' },
   { id: 'color', label: 'Color3', def: '#7c5cff' },
   { id: 'key', label: 'KeyCode', def: 'RightShift' },
+  { id: 'list', label: 'List (table)', def: [] },
 ];
 
 export function makeTheme(presetId) {

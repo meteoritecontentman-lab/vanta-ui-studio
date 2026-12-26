@@ -54,9 +54,13 @@ for (const type of types) {
   if (type === 'toggle') { el.props.default = true; el.bind = bind; vars.push({ name: bind, type: 'bool', default: false, note: '' }); }
   if (type === 'slider') { el.props.default = 25; el.bind = bind; vars.push({ name: bind, type: 'number', default: 60, note: '' }); }
   if (type === 'dropdown') { el.bind = bind; vars.push({ name: bind, type: 'string', default: 'Option B', note: '' }); }
-  if (type === 'input' || type === 'textarea') { el.props.default = 'hello'; el.bind = bind; vars.push({ name: bind, type: 'string', default: 'from var', note: '' }); }
+  if (type === 'input' || type === 'textarea' || type === 'search') { el.props.default = 'hello'; el.bind = bind; vars.push({ name: bind, type: 'string', default: 'from var', note: '' }); }
   if (type === 'keybind') { el.bind = bind; vars.push({ name: bind, type: 'key', default: 'G', note: '' }); }
   if (type === 'colorpicker') { el.bind = bind; vars.push({ name: bind, type: 'color', default: '#22d3ee', note: '' }); }
+  if (type === 'checkbox') { el.bind = bind; vars.push({ name: bind, type: 'bool', default: true, note: '' }); }
+  if (type === 'radiogroup' || type === 'segmented') { el.bind = bind; vars.push({ name: bind, type: 'string', default: el.props.options[2], note: '' }); }
+  if (type === 'multiselect' || type === 'tags') { el.bind = bind; vars.push({ name: bind, type: 'list', default: [el.props.options[1]], note: '' }); }
+  if (type === 'stepper' || type === 'rating') { el.bind = bind; vars.push({ name: bind, type: 'number', default: 3, note: '' }); }
   if (['button', 'toggle', 'slider', 'dropdown'].includes(type)) {
     const src = state.sampleProject();
     const findAnim = (t, id) => src.tabs.flatMap((x) => x.elements).find((e) => e.type === t)?.anims?.[0];

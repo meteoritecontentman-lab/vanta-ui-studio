@@ -62,6 +62,13 @@ export const ICONS = {
   arrowDown: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
   diamond: '<path d="M12 2l10 10-10 10L2 12 12 2z"/>',
   mouse: '<rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 6v4"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
+  tags: '<path d="M3 11V4a1 1 0 011-1h7l10 10-8 8L3 11z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
+  space: '<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>',
+  loader: '<path d="M12 3a9 9 0 109 9"/><path d="M12 7a5 5 0 105 5"/>',
+  megaphone: '<path d="M3 11v2a1 1 0 001 1h2l4 4V6L6 10H4a1 1 0 00-1 1zM14 8a5 5 0 010 8M17 5a9 9 0 010 14"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  cursorBox: '<path d="M3 8V5a2 2 0 012-2h3M16 3h3a2 2 0 012 2v3M21 16v3a2 2 0 01-2 2h-3M8 21H5a2 2 0 01-2-2v-3"/><path d="M9 9l7 3-3 1-1 3-3-7z"/>',
 };
 
 export function icon(name, size = 18, cls = '') {

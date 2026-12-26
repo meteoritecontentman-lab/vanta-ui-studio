@@ -235,6 +235,181 @@ export const COMPONENTS = {
       iconField('icon', 'Icon'),
     ],
   },
+  spacer: {
+    type: 'spacer', name: 'Spacer', group: 'Layout', icon: 'space',
+    hint: 'Empty vertical space to breathe between blocks.',
+    defaults: { height: 24 },
+    schema: [{ key: 'height', label: 'Height (px)', kind: 'range', min: 4, max: 160, step: 2 }],
+  },
+  checkbox: {
+    type: 'checkbox', name: 'Checkbox', group: 'Controls', icon: 'check',
+    hint: 'Classic tick box — compact alternative to a toggle.',
+    defaults: { label: 'Remember this choice', desc: '', checked: false, icon: '' },
+    schema: [
+      { key: 'label', label: 'Label', kind: 'text' },
+      { key: 'desc', label: 'Description', kind: 'text' },
+      { key: 'checked', label: 'Default checked', kind: 'bool' },
+      iconField('icon', 'Icon'),
+    ],
+  },
+  radiogroup: {
+    type: 'radiogroup', name: 'Radio Group', group: 'Controls', icon: 'dot',
+    hint: 'Pick exactly one option from a visible list.',
+    defaults: { label: 'Difficulty', options: ['Easy', 'Normal', 'Hard'], default: 'Normal', inline: false, icon: '' },
+    schema: [
+      { key: 'label', label: 'Label', kind: 'text' },
+      { key: 'options', label: 'Options (one per line)', kind: 'lines' },
+      { key: 'default', label: 'Default option', kind: 'text' },
+      { key: 'inline', label: 'Lay out horizontally', kind: 'bool' },
+      iconField('icon', 'Icon'),
+    ],
+  },
+  segmented: {
+    type: 'segmented', name: 'Segmented Control', group: 'Controls', icon: 'panel',
+    hint: 'Pill switcher with every option visible at once.',
+    defaults: { label: 'Quality', options: ['Low', 'Medium', 'High', 'Ultra'], default: 'Medium', icon: '' },
+    schema: [
+      { key: 'label', label: 'Label', kind: 'text' },
+      { key: 'options', label: 'Options (one per line)', kind: 'lines' },
+      { key: 'default', label: 'Default option', kind: 'text' },
+      iconField('icon', 'Icon'),
+    ],
+  },
+  multiselect: {
+    type: 'multiselect', name: 'Multi Select', group: 'Controls', icon: 'list',
+    hint: 'Checklist dropdown that returns a table of selected options.',
+    defaults: { label: 'Features', options: ['Auto save', 'Cloud sync', 'Notifications', 'Beta builds'], default: ['Auto save', 'Notifications'], search: false, icon: '' },
+    schema: [
+      { key: 'label', label: 'Label', kind: 'text' },
+      { key: 'options', label: 'Options (one per line)', kind: 'lines' },
+      { key: 'default', label: 'Default selected (one per line)', kind: 'lines' },
+      { key: 'search', label: 'Searchable list', kind: 'bool' },
+      iconField('icon', 'Icon'),
+    ],
+  },
+  tags: {
+    type: 'tags', name: 'Tag Select', group: 'Controls', icon: 'tags',
+    hint: 'Chip picker — select several tags, or one when single mode is on.',
+    defaults: { label: 'Favorite genres', options: ['Action', 'Adventure', 'Racing', 'Puzzle', 'RPG'], default: ['Action', 'RPG'], multi: true, icon: '' },
+    schema: [
+      { key: 'label', label: 'Label', kind: 'text' },
+      { key: 'options', label: 'Tags (one per line)', kind: 'lines' },
+      { key: 'default', label: 'Default selected (one per line)', kind: 'lines' },
+      { key: 'multi', label: 'Allow multiple', kind: 'bool' },
+      iconField('icon', 'Icon'),
+    ],
+  },
+  stepper: {
+    type: 'stepper', name: 'Number Stepper', group: 'Inputs', icon: 'hash',
+    hint: 'Numeric field with minus and plus buttons.',
+    defaults: { label: 'Max players', value: 16, min: 1, max: 64, step: 1, suffix: '', icon: '' },
+    schema: [
+      { key: 'label', label: 'Label', kind: 'text' },
+      { key: 'value', label: 'Default value', kind: 'number', step: 1 },
+      { key: 'min', label: 'Minimum', kind: 'number', step: 1 },
+      { key: 'max', label: 'Maximum', kind: 'number', step: 1 },
+      { key: 'step', label: 'Step', kind: 'number', min: 0.0001, step: 0.1 },
+      { key: 'suffix', label: 'Suffix', kind: 'text' },
+      iconField('icon', 'Icon'),
+    ],
+  },
+  search: {
+    type: 'search', name: 'Search Bar', group: 'Inputs', icon: 'search',
+    hint: 'Full-width search field with magnifier icon and clear button.',
+    defaults: { placeholder: 'Search the library...', default: '' },
+    schema: [
+      { key: 'placeholder', label: 'Placeholder', kind: 'text' },
+      { key: 'default', label: 'Default value', kind: 'text' },
+    ],
+  },
+  rating: {
+    type: 'rating', name: 'Star Rating', group: 'Inputs', icon: 'star',
+    hint: 'Clickable stars — returns the chosen rating as a number.',
+    defaults: { label: 'Rate this layout', max: 5, default: 4, icon: '' },
+    schema: [
+      { key: 'label', label: 'Label', kind: 'text' },
+      { key: 'max', label: 'Number of stars', kind: 'range', min: 2, max: 10, step: 1 },
+      { key: 'default', label: 'Default rating', kind: 'number', min: 0, max: 10, step: 1 },
+      iconField('icon', 'Icon'),
+    ],
+  },
+  keyvalue: {
+    type: 'keyvalue', name: 'Key Value Rows', group: 'Display', icon: 'list',
+    hint: 'Compact label / value list for stats and details.',
+    defaults: { title: '', rows: 'Region | Frankfurt\nMembers | 128\nUptime | 99.9%' },
+    schema: [
+      { key: 'title', label: 'Title (optional)', kind: 'text' },
+      { key: 'rows', label: 'Rows — one per line, "Label | Value"', kind: 'textarea' },
+    ],
+  },
+  table: {
+    type: 'table', name: 'Table', group: 'Display', icon: 'grid',
+    hint: 'Simple data table with header row and optional striping.',
+    defaults: { title: 'Leaderboard', headers: 'Player | Score | Win rate', rows: 'Nova | 4,210 | 62%\nRift | 3,875 | 58%\nKite | 3,120 | 51%', striped: true },
+    schema: [
+      { key: 'title', label: 'Title (optional)', kind: 'text' },
+      { key: 'headers', label: 'Headers — pipe separated', kind: 'text' },
+      { key: 'rows', label: 'Rows — one per line, cells separated by |', kind: 'textarea' },
+      { key: 'striped', label: 'Striped rows', kind: 'bool' },
+    ],
+  },
+  codeblock: {
+    type: 'codeblock', name: 'Code Block', group: 'Display', icon: 'code',
+    hint: 'Monospace snippet with language tag and copy button.',
+    defaults: { title: 'config.lua', lang: 'lua', code: 'local config = {\n    theme = "aurora",\n    animations = true,\n    scale = 1,\n}\nreturn config', copy: true },
+    schema: [
+      { key: 'title', label: 'File title', kind: 'text' },
+      { key: 'lang', label: 'Language tag', kind: 'text' },
+      { key: 'code', label: 'Code', kind: 'textarea' },
+      { key: 'copy', label: 'Show copy button', kind: 'bool' },
+    ],
+  },
+  console: {
+    type: 'console', name: 'Console Log', group: 'Display', icon: 'terminal',
+    hint: 'Terminal-style log window — [info], [ok], [warn], [error] lines get colours.',
+    defaults: { title: 'Console', lines: '[info] Interface loaded\n[ok] Configuration applied\n[warn] API key missing\n[error] Connection timed out', height: 120 },
+    schema: [
+      { key: 'title', label: 'Title', kind: 'text' },
+      { key: 'lines', label: 'Log lines (one per line)', kind: 'textarea' },
+      { key: 'height', label: 'Height (px)', kind: 'range', min: 70, max: 260, step: 2 },
+    ],
+  },
+  spinner: {
+    type: 'spinner', name: 'Loading Spinner', group: 'Display', icon: 'loader',
+    hint: 'Shown while work is in progress — the runtime keeps it spinning.',
+    defaults: { label: 'Loading modules...', size: 20, tone: 'accent' },
+    schema: [
+      { key: 'label', label: 'Label', kind: 'text' },
+      { key: 'size', label: 'Ring size (px)', kind: 'range', min: 12, max: 40, step: 1 },
+      { key: 'tone', label: 'Tone', kind: 'select', options: [['accent', 'Accent'], ['success', 'Success'], ['warning', 'Warning'], ['danger', 'Danger']] },
+    ],
+  },
+  promo: {
+    type: 'promo', name: 'Promo Card', group: 'Display', icon: 'megaphone',
+    hint: 'Highlighted card with tag, copy and a call-to-action button.',
+    defaults: { title: 'Invite your friends', text: 'Share your layout code and earn rewards in the community server.', tag: 'LIMITED', button: 'Open invite link', tone: 'accent', icon: 'sparkles' },
+    schema: [
+      { key: 'title', label: 'Title', kind: 'text' },
+      { key: 'text', label: 'Body', kind: 'textarea' },
+      { key: 'tag', label: 'Tag', kind: 'text' },
+      { key: 'button', label: 'Button label', kind: 'text' },
+      { key: 'tone', label: 'Tone', kind: 'select', options: [['accent', 'Accent'], ['success', 'Success'], ['warning', 'Warning'], ['danger', 'Danger']] },
+      iconField('icon', 'Icon'),
+    ],
+  },
+  chart: {
+    type: 'chart', name: 'Bar Chart', group: 'Display', icon: 'chart',
+    hint: 'Compact bar chart for dashboards — comma-separated values.',
+    defaults: { label: 'Weekly sessions', values: '12, 18, 9, 24, 16, 21, 14', suffix: '', height: 82, tone: 'accent', icon: 'chart' },
+    schema: [
+      { key: 'label', label: 'Label', kind: 'text' },
+      { key: 'values', label: 'Values (comma separated)', kind: 'text' },
+      { key: 'suffix', label: 'Value suffix', kind: 'text' },
+      { key: 'height', label: 'Bar area height (px)', kind: 'range', min: 40, max: 200, step: 2 },
+      { key: 'tone', label: 'Tone', kind: 'select', options: [['accent', 'Accent'], ['success', 'Success'], ['warning', 'Warning'], ['danger', 'Danger']] },
+      iconField('icon', 'Icon'),
+    ],
+  },
 };
 
 export const COMPONENT_LIST = Object.values(COMPONENTS);
@@ -268,6 +443,28 @@ export function elementHeight(el, width = 380) {
     case 'input': return 56;
     case 'textarea': return 46 + (Number(p.lines) || 3) * 18;
     case 'colorpicker': return 52;
+    case 'spacer': return Math.max(4, Number(p.height) || 24);
+    case 'checkbox': return 52;
+    case 'radiogroup': {
+      const n = (p.options || []).length || 1;
+      return (p.label ? 34 : 14) + (p.inline ? 30 : n * 28) + 10;
+    }
+    case 'segmented': return 56;
+    case 'multiselect': return 58;
+    case 'tags': return (p.label ? 32 : 12) + 34 + 8;
+    case 'stepper': return 52;
+    case 'search': return 52;
+    case 'rating': return 52;
+    case 'keyvalue': return (p.title ? 28 : 0) + Math.max(1, String(p.rows || '').split('\n').length) * 26 + 16;
+    case 'table': {
+      const rows = String(p.rows || '').split('\n').filter((x) => x.trim()).length;
+      return 16 + (p.title ? 24 : 0) + 28 + Math.max(1, rows) * 26 + 8;
+    }
+    case 'codeblock': return 44 + Math.min(16, String(p.code || '').split('\n').length) * 17 + 12;
+    case 'console': return (Number(p.height) || 120) + 12;
+    case 'spinner': return 52;
+    case 'promo': return 118;
+    case 'chart': return (Number(p.height) || 82) + 46;
     default: return 48;
   }
 }

@@ -102,7 +102,11 @@ export function buildSpecObj(project) {
     if (id) sounds[slot.key] = id;
   }
 
-  const variables = (p.variables || []).map((v) => ({ name: v.name, type: v.type, default: v.default, note: v.note || '' }));
+  const variables = (p.variables || []).map((v) => {
+    let def = v.default;
+    if (v.type === 'list') def = Array.isArray(def) ? def : String(def ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    return { name: v.name, type: v.type, default: def, note: v.note || '' };
+  });
 
   const tabs = (p.tabs || []).map((tab) => {
     const tObj = { id: tab.id, name: tab.name, icon: tab.icon || 'box' };
@@ -210,7 +214,7 @@ export function generateMainLua(project) {
   if (spec.variables.length) {
     lines.push('-- 3. Variables (also reachable as Win.Config.<name>) -----------------------------');
     for (const v of spec.variables) {
-      const def = v.type === 'color' ? luaString(v.default) : v.type === 'key' ? luaString(v.default) : v.type === 'bool' ? (v.default ? 'true' : 'false') : v.type === 'number' ? luaNumber(Number(v.default) || 0) : luaString(v.default ?? '');
+      const def = v.type === 'color' ? luaString(v.default) : v.type === 'key' ? luaString(v.default) : v.type === 'bool' ? (v.default ? 'true' : 'false') : v.type === 'number' ? luaNumber(Number(v.default) || 0) : v.type === 'list' ? toLua(Array.isArray(v.default) ? v.default : String(v.default ?? '').split(',').map((s) => s.trim()).filter(Boolean), 0) : luaString(v.default ?? '');
       lines.push(`--   ${v.name.padEnd(22)} ${String(v.type).padEnd(7)} default ${def}${v.note ? '   — ' + v.note.replace(/\n/g, ' ') : ''}`);
     }
     lines.push('-- Example of overriding a value from code before/after creation:');
@@ -358,7 +362,7 @@ A complete, ready-to-host Roblox **user interface**: rounded window, live Roblox
 .
 ├── main.lua            ← run this: loads the library + UI and wires every handler
 ├── lib/
-│   ├── VantaUI.lua     ← runtime library (the whole GUI engine, ~1800 lines)
+│   ├── VantaUI.lua     ← runtime library (the whole GUI engine, ~2,500 lines)
 │   └── UI.lua          ← YOUR design converted to a declarative Luau spec
 ├── standalone.lua      ← optional single-file build (library + spec in one script)
 ├── index.html          ← optional landing / link page — host it with GitHub Pages

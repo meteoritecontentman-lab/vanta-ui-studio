@@ -1,14 +1,18 @@
-// js/app.js — studio shell: palette, structure tree, tabs, top bar, modals, export, shortcuts.
+// js/app.js — studio shell: palette, structure, tabs, zoom/pan, menus, context menu, modals, shortcuts.
 
 import {
-  state, initState, subscribe, commit, undo, redo, select, setActiveTab, findElement,
-  addElement, projectData, replaceProject, sampleProject, emptyProject, addTab,
+  state, initState, subscribe, commit, undo, redo, select, setActiveTab, activeTab, findElement,
+  addElement, addTab, projectData, replaceProject, sampleProject, emptyProject,
+  deleteSelected, duplicateSelected, copySelected, pasteClipboard, selectAllInTab, deselect, moveSelection,
+  clearActiveTab, setSelectionSpan, moveSelectionToTab, isMultiSelected, selectedElements,
 } from './state.js';
 import { COMPONENTS, COMPONENT_LIST, GROUPS, elementLabel } from './components.js';
-import { icon, ICON_NAMES } from './icons.js';
+import { icon } from './icons.js';
 import { renderCanvas, initCanvasEvents, enterPreview, exitPreview } from './canvas.js';
 import { renderInspector, initInspector } from './inspector.js';
 import { renderTimeline, initTimeline } from './timeline.js';
+import { initMenubar, renderMenubar, closeMenus } from './menubar.js';
+import { startTour, TOUR_SEEN_KEY } from './tour.js';
 import { makeZip, downloadBlob } from './zip.js';
 import {
   exportBundle, bundleSummary, generateSpecLua, generateMainLua, generateStandaloneLua, generateReadme, generateHostingPage,
@@ -19,8 +23,14 @@ import { toast } from './toast.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+const MIN_ZOOM = 0.3;
+const MAX_ZOOM = 2.5;
 
-let lastCanvasPreviewMode = false;
+let ctxEl = null;
+
+function isTypingTarget(t) {
+  return !!(t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]'));
+}
 
 // ---------------------------------------------------------------------------
 // palette
@@ -28,31 +38,47 @@ let lastCanvasPreviewMode = false;
 
 function renderPalette() {
   const host = $('palette');
+  const filters = $('pal-filters');
   if (!host) return;
+  const grp = state.ui.paletteGroup || 'all';
+  if (filters) {
+    filters.innerHTML = [['all', 'All'], ...GROUPS.map((g) => [g, g])].map(([id, label]) => {
+      const count = id === 'all' ? COMPONENT_LIST.length : COMPONENT_LIST.filter((c) => c.group === id).length;
+      return `<button class="pal-filter ${grp === id ? 'on' : ''}" type="button" data-pal-group="${id}">${label} <span style="opacity:.55">${count}</span></button>`;
+    }).join('');
+  }
   const q = (state.ui.paletteSearch || '').trim().toLowerCase();
-  const list = COMPONENT_LIST.filter((c) => !q || c.name.toLowerCase().includes(q) || c.type.includes(q) || c.hint.toLowerCase().includes(q));
+  const list = COMPONENT_LIST.filter((c) => (grp === 'all' || c.group === grp) && (!q || c.name.toLowerCase().includes(q) || c.type.includes(q) || c.hint.toLowerCase().includes(q) || (c.schema || []).some((f) => String(f.label).toLowerCase().includes(q))));
   if (!list.length) {
-    host.innerHTML = `<div style="padding:18px 6px;color:var(--s-dim);font-size:12px;line-height:1.6">No component matches “${esc(q)}”.<br>Try “slider”, “profile”, “toggle”…</div>`;
+    host.innerHTML = `<div style="padding:18px 6px;color:var(--s-dim);font-size:12px;line-height:1.6">No component matches “${esc(q)}”.<br>Try “slider”, “profile”, “chart”…</div>`;
     return;
   }
   host.innerHTML = GROUPS.map((g) => {
     const items = list.filter((c) => c.group === g);
     if (!items.length) return '';
-    return `<div class="pal-group"><div class="pal-title">${esc(g)}</div>${items.map((c) => `
+    return `<div class="pal-group"><div class="pal-title">${esc(g)} <span style="opacity:.6;letter-spacing:0">· ${items.length}</span></div>${items.map((c) => `
       <button class="pal-item" type="button" draggable="true" data-add="${c.type}" title="${esc(c.hint)} — click to add, or drag onto the canvas">
         <span class="pal-ic">${icon(c.icon, 14)}</span><span class="pal-name">${esc(c.name)}</span><span class="pal-plus">${icon('plus', 13)}</span>
       </button>`).join('')}</div>`;
-  }).join('');
+  }).join('') + `<button class="pal-browse" type="button" data-pal-browse>${icon('grid', 13)} Browse all ${COMPONENT_LIST.length} components</button>`;
 }
 
 function initPalette() {
   const host = $('palette');
   const search = $('palette-search');
+  search.placeholder = `Search ${COMPONENT_LIST.length} components...`;
   search.addEventListener('input', () => { state.ui.paletteSearch = search.value; renderPalette(); });
+  $('pal-filters').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-pal-group]');
+    if (!chip) return;
+    state.ui.paletteGroup = chip.dataset.palGroup;
+    renderPalette();
+  });
   host.addEventListener('click', (e) => {
+    if (e.target.closest('[data-pal-browse]')) { openComponentsModal(); return; }
     const btn = e.target.closest('[data-add]');
     if (!btn) return;
-    if (state.ui.preview) exitPreview();
+    if (state.ui.preview) { togglePreview(); }
     addElement(btn.dataset.add);
     toast(`Added ${COMPONENTS[btn.dataset.add].name}`, { duration: 1300 });
   });
@@ -75,6 +101,7 @@ function renderStructure() {
   if (!host) return;
   const p = state.project;
   const selId = state.selectedId;
+  const multi = state.ui.multi || [];
   const rows = [];
   rows.push(`<div class="tree-row ${selId === 'window' ? 'sel' : ''}" data-tree="window">${icon('monitor', 13)}<span class="tr-name">Window</span><span class="tr-meta">${p.window.width}×${p.window.height}</span></div>`);
   let count = 0;
@@ -83,7 +110,8 @@ function renderStructure() {
     for (const el of tab.elements) {
       count++;
       const meta = COMPONENTS[el.type] || { icon: 'box' };
-      rows.push(`<div class="tree-row depth-2 ${selId === 'el:' + el.id ? 'sel' : ''}" data-tree="el" data-id="${el.id}" data-tab="${tab.id}">${icon(meta.icon, 12)}<span class="tr-name">${esc(elementLabel(el))}</span>${el.anims?.length ? `<span class="tr-meta" title="animations">${'◆'.repeat(Math.min(3, el.anims.length))}</span>` : ''}</div>`);
+      const inMulti = multi.length > 1 && multi.includes(el.id);
+      rows.push(`<div class="tree-row depth-2 ${selId === 'el:' + el.id || inMulti ? 'sel' : ''}" data-tree="el" data-id="${el.id}" data-tab="${tab.id}">${icon(meta.icon, 12)}<span class="tr-name">${esc(elementLabel(el))}</span>${inMulti ? `<span class="tr-meta" title="in selection">◆</span>` : el.anims?.length ? `<span class="tr-meta" title="animations">${'◆'.repeat(Math.min(3, el.anims.length))}</span>` : ''}</div>`);
     }
   }
   host.innerHTML = rows.join('');
@@ -95,14 +123,17 @@ function initStructure() {
   $('structure').addEventListener('click', (e) => {
     const row = e.target.closest('[data-tree]');
     if (!row) return;
-    if (state.ui.preview) exitPreview();
+    if (state.ui.preview) togglePreview();
     const kind = row.dataset.tree;
     if (kind === 'window') select('window');
     else if (kind === 'tab') { setActiveTab(row.dataset.id); select('tab:' + row.dataset.id); }
     else if (kind === 'el') {
-      const id = row.dataset.tab;
-      if (id && id !== state.activeTabId) setActiveTab(id);
-      select('el:' + row.dataset.id);
+      const tabId = row.dataset.tab;
+      if (tabId && tabId !== state.activeTabId) setActiveTab(tabId);
+      if (e.shiftKey) {
+        const id = row.dataset.id;
+        import('./state.js').then((m) => m.toggleInSelection(id));
+      } else select('el:' + row.dataset.id);
     }
   });
 }
@@ -119,26 +150,42 @@ function initTabs() {
     const chip = e.target.closest('[data-tab-edit]');
     if (!chip) return;
     const id = chip.dataset.tabEdit;
-    if (state.ui.preview) {
-      exitPreview();
-      state.ui.preview = false;
-      setPreviewUi(false);
-    }
+    if (state.ui.preview) togglePreview(false);
     setActiveTab(id);
     select('tab:' + id);
+  });
+  $('tab-add').addEventListener('click', () => {
+    if (state.ui.preview) togglePreview(false);
+    addTab();
+    toast('Tab added — rename it in the inspector', { duration: 1600 });
   });
 }
 
 // ---------------------------------------------------------------------------
-// canvas toolbar: zoom + preview
+// canvas toolbar: zoom, fit, pan, preview
 // ---------------------------------------------------------------------------
 
 function setZoom(z) {
-  state.ui.zoom = clamp(Math.round(z * 100) / 100, 0.4, 1.3);
+  state.ui.zoom = clamp(Math.round(z * 100) / 100, MIN_ZOOM, MAX_ZOOM);
   const wrap = $('stage-wrap');
   if (wrap) wrap.style.setProperty('--zoom', state.ui.zoom);
   const val = $('zoom-val');
   if (val) val.textContent = Math.round(state.ui.zoom * 100) + '%';
+}
+
+function zoomBy(factor, clientX, clientY) {
+  const vp = $('viewport'), plane = $('stage-plane');
+  const oldZ = state.ui.zoom || 1;
+  const newZ = clamp(oldZ * factor, MIN_ZOOM, MAX_ZOOM);
+  if (Math.abs(newZ - oldZ) < 1e-4) return;
+  if (clientX === undefined || !vp || !plane) { setZoom(newZ); return; }
+  const rect = plane.getBoundingClientRect();
+  const px = (clientX - rect.left) / oldZ;
+  const py = (clientY - rect.top) / oldZ;
+  setZoom(newZ);
+  const rect2 = plane.getBoundingClientRect();
+  vp.scrollLeft += (rect2.left + px * newZ) - clientX;
+  vp.scrollTop += (rect2.top + py * newZ) - clientY;
 }
 
 function fitZoom() {
@@ -159,29 +206,82 @@ function setPreviewUi(on) {
   document.body.classList.toggle('preview-on', on);
 }
 
+function togglePreview(force) {
+  const next = force === undefined ? !state.ui.preview : !!force;
+  if (next === state.ui.preview) return;
+  if (next) {
+    setPreviewUi(true);
+    enterPreview();
+    requestAnimationFrame(() => fitZoom());
+    toast('Preview mode — click controls, switch tabs, watch animations play', { duration: 2600 });
+  } else {
+    setPreviewUi(false);
+    exitPreview();
+    fitZoom();
+  }
+  renderMenubar();
+}
+
 function initCanvasToolbar() {
-  $('zoom-out').addEventListener('click', () => setZoom((state.ui.zoom || 1) - 0.1));
-  $('zoom-in').addEventListener('click', () => setZoom((state.ui.zoom || 1) + 0.1));
+  $('zoom-out').addEventListener('click', () => zoomBy(1 / 1.15));
+  $('zoom-in').addEventListener('click', () => zoomBy(1.15));
   $('zoom-fit').addEventListener('click', fitZoom);
-  $('mode-btn').addEventListener('click', () => {
-    if (state.ui.preview) {
-      setPreviewUi(false);
-      state.ui.preview = false;
-      exitPreview();
-      fitZoom();
-    } else {
-      setPreviewUi(true);
-      enterPreview();
-      requestAnimationFrame(() => fitZoom());
-      toast('Preview mode — click controls, switch tabs, watch animations play', { duration: 2600 });
+  $('mode-btn').addEventListener('click', () => togglePreview());
+  const vp = $('viewport');
+
+  // scroll wheel = zoom toward the cursor (trackpad pinch sends ctrl+wheel too)
+  vp.addEventListener('wheel', (e) => {
+    if (modalOpen()) return;
+    e.preventDefault();
+    const intensity = e.ctrlKey ? 0.01 : 0.0016;
+    const factor = Math.exp(-clamp(e.deltaY, -400, 400) * intensity);
+    zoomBy(factor, e.clientX, e.clientY);
+  }, { passive: false });
+
+  // hold Space (or middle mouse) and drag to pan
+  let spaceDown = false;
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || isTypingTarget(e.target) || modalOpen()) return;
+    if (!spaceDown) {
+      spaceDown = true;
+      vp.classList.add('pan-ready');
+      if (!e.repeat) e.preventDefault();
     }
   });
+  const releaseSpace = () => { if (!spaceDown) return; spaceDown = false; vp.classList.remove('pan-ready', 'panning'); };
+  window.addEventListener('keyup', (e) => { if (e.code === 'Space') releaseSpace(); });
+  window.addEventListener('blur', releaseSpace);
+
+  vp.addEventListener('pointerdown', (e) => {
+    const middle = e.button === 1;
+    const withSpace = spaceDown && e.button === 0;
+    if (!middle && !withSpace) return;
+    e.preventDefault();
+    const start = { x: e.clientX, y: e.clientY, sl: vp.scrollLeft, st: vp.scrollTop };
+    vp.classList.add('panning');
+    const move = (ev) => {
+      vp.scrollLeft = start.sl - (ev.clientX - start.x);
+      vp.scrollTop = start.st - (ev.clientY - start.y);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      vp.classList.remove('panning');
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up, { once: true });
+  });
+
   let t = 0;
   window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (!state.ui.preview) fitZoom(); }, 180); });
 }
 
+function applyRails() {
+  document.body.classList.toggle('hide-left', !!state.ui.leftCollapsed);
+  document.body.classList.toggle('hide-right', !!state.ui.rightCollapsed);
+}
+
 // ---------------------------------------------------------------------------
-// top bar
+// top bar helpers
 // ---------------------------------------------------------------------------
 
 function updateHistoryButtons() {
@@ -210,7 +310,7 @@ function importProjectJsonFile(file) {
       const data = JSON.parse(String(reader.result));
       const proj = data.project || data;
       if (!proj.tabs || !Array.isArray(proj.tabs)) throw new Error('missing tabs array');
-      if (state.ui.preview) { state.ui.preview = false; setPreviewUi(false); }
+      if (state.ui.preview) togglePreview(false);
       replaceProject(proj, 'Import project');
       fitZoom();
       toast(`Imported ${proj.meta?.name || 'project'}`, { tone: 'good' });
@@ -221,43 +321,123 @@ function importProjectJsonFile(file) {
   reader.readAsText(file);
 }
 
+function bindOptional(id, event, fn) {
+  const el = $(id);
+  if (el) el.addEventListener(event, fn);
+}
+
 function initTopbar() {
-  $('btn-undo').addEventListener('click', () => { if (state.ui.preview) { state.ui.preview = false; setPreviewUi(false); exitPreview(); } undo(); });
-  $('btn-redo').addEventListener('click', () => { if (state.ui.preview) { state.ui.preview = false; setPreviewUi(false); exitPreview(); } redo(); });
-  $('btn-import').addEventListener('click', () => $('file-json').click());
-  $('file-json').addEventListener('change', (e) => {
+  bindOptional('btn-undo', 'click', () => { if (state.ui.preview) togglePreview(false); undo(); });
+  bindOptional('btn-redo', 'click', () => { if (state.ui.preview) togglePreview(false); redo(); });
+  bindOptional('btn-import', 'click', () => $('file-json')?.click());
+  bindOptional('file-json', 'change', (e) => {
     const f = e.target.files[0];
     if (f) importProjectJsonFile(f);
     e.target.value = '';
   });
-  $('btn-json').addEventListener('click', downloadProjectJson);
-  $('btn-code').addEventListener('click', openCodeModal);
-  $('btn-export').addEventListener('click', openExportModal);
-  $('btn-docs').addEventListener('click', openDocsModal);
+  bindOptional('btn-json', 'click', downloadProjectJson);
+  bindOptional('btn-code', 'click', () => openCodeModal());
+  bindOptional('btn-export', 'click', openExportModal);
+  bindOptional('btn-docs', 'click', openDocsModal);
+  bindOptional('btn-tour', 'click', () => { closeModal(); closeMenus(); startTour(0); });
   const name = $('proj-name');
-  name.value = state.project.meta.name;
-  name.addEventListener('input', () => {
-    commit('Project name', (p) => { p.meta.name = name.value; }, { kinds: ['inspector'], coalesce: 'meta:name' });
-  });
+  if (name) {
+    name.value = state.project.meta.name;
+    name.addEventListener('input', () => {
+      commit('Project name', (p) => { p.meta.name = name.value; }, { kinds: ['inspector'], coalesce: 'meta:name' });
+    });
+  }
+  window.addEventListener('vanta:command', (e) => runCommand(e.detail?.cmd, e.detail?.arg));
+}
 
-  window.addEventListener('vanta:command', (e) => {
-    const cmd = e.detail?.cmd;
-    if (cmd === 'export-zip') openExportModal();
-    else if (cmd === 'open-code') openCodeModal();
-    else if (cmd === 'export-json') downloadProjectJson();
-    else if (cmd === 'import-json') $('file-json').click();
-    else if (cmd === 'reset-sample') {
-      state.ui.preview = false; setPreviewUi(false);
+function refreshAll() {
+  renderCanvas();
+  renderStructure();
+  renderTabs();
+  renderInspector();
+  renderTimeline();
+  renderMenubar();
+  updateHistoryButtons();
+}
+
+function runCommand(cmd, arg) {
+  if (!cmd) return;
+  switch (cmd) {
+    case 'refresh-all': refreshAll(); break;
+    case 'undo': if (state.ui.preview) togglePreview(false); undo(); break;
+    case 'redo': if (state.ui.preview) togglePreview(false); redo(); break;
+    case 'new-project':
+      if (state.ui.preview) togglePreview(false);
+      $('proj-name')?.blur();
+      replaceProject(emptyProject(), 'New project');
+      fitZoom();
+      toast('Blank project — drag components from the left onto the canvas', { tone: 'good', duration: 3000 });
+      break;
+    case 'reset-sample':
+      if (state.ui.preview) togglePreview(false);
+      $('proj-name')?.blur();
       replaceProject(sampleProject(), 'Load example');
       fitZoom();
       toast('Example project loaded — Ctrl/Cmd+Z brings your work back', { tone: 'good' });
-    } else if (cmd === 'new-project') {
-      state.ui.preview = false; setPreviewUi(false);
-      replaceProject(emptyProject(), 'New project');
-      fitZoom();
-      toast('Fresh project', { tone: 'good' });
+      break;
+    case 'open-json': $('file-json')?.click(); break;
+    case 'save-json': downloadProjectJson(); break;
+    case 'export-zip': openExportModal(); break;
+    case 'export-standalone': {
+      const slug = slugOf();
+      downloadBlob(new Blob([generateStandaloneLua(state.project)], { type: 'text/plain' }), `${slug}.standalone.lua`);
+      toast('standalone.lua downloaded — library + UI in one file', { tone: 'good' });
+      break;
     }
-  });
+    case 'focus-insp:window': case 'focus-insp:theme': case 'focus-insp:sounds': case 'focus-insp:vars': case 'focus-insp:project': {
+      if (state.ui.preview) togglePreview(false);
+      select('window');
+      state.ui.inspTab = cmd.split(':')[1];
+      if ($('inspector')) renderInspector();
+      break;
+    }
+    case 'open-code-runtime': openCodeModal('runtime'); break;
+    case 'open-code-readme': openCodeModal('readme'); break;
+    case 'copy-selection': { const n = copySelected(); if (n) toast(`Copied ${n} element${n === 1 ? '' : 's'}`, { duration: 1400 }); break; }
+    case 'paste': { const n = pasteClipboard(); if (n) toast(`Pasted ${n} element${n === 1 ? '' : 's'}`, { duration: 1400 }); else toast('Clipboard is empty — copy something first', { tone: 'warn', duration: 1800 }); break; }
+    case 'duplicate-selection': { const n = duplicateSelected(); if (n) toast(`Duplicated ${n} element${n === 1 ? '' : 's'}`, { duration: 1400 }); break; }
+    case 'delete-selection': { const n = deleteSelected(); if (n) toast(`Deleted ${n} element${n === 1 ? '' : 's'} — Ctrl/Cmd+Z to undo`, { duration: 1800 }); break; }
+    case 'select-all': { const n = selectAllInTab(); if (n) toast(`${n} element${n === 1 ? '' : 's'} selected — Shift-click to adjust, drag to move the group`, { duration: 2200 }); break; }
+    case 'deselect': deselect(); break;
+    case 'move-up': moveSelection(-1); break;
+    case 'move-down': moveSelection(1); break;
+    case 'set-span': setSelectionSpan(arg); break;
+    case 'move-to-tab': if (arg) moveSelectionToTab(arg); break;
+    case 'clear-tab': { const n = clearActiveTab(); if (n) toast(`Cleared ${n} element${n === 1 ? '' : 's'} — Ctrl/Cmd+Z to undo`, { tone: 'warn', duration: 2600 }); break; }
+    case 'zoom-in': zoomBy(1.15); break;
+    case 'zoom-out': zoomBy(1 / 1.15); break;
+    case 'zoom-fit': fitZoom(); break;
+    case 'zoom-100': setZoom(1); break;
+    case 'toggle-preview': togglePreview(); break;
+    case 'preview-off': setPreviewUi(false); break;
+    case 'toggle-timeline': state.ui.timelineOpen = !state.ui.timelineOpen; if ($('timeline-drawer')) renderTimeline(); renderMenubar(); if (!state.ui.preview) requestAnimationFrame(fitZoom); break;
+    case 'toggle-left': state.ui.leftCollapsed = !state.ui.leftCollapsed; applyRails(); renderMenubar(); requestAnimationFrame(fitZoom); break;
+    case 'toggle-right': state.ui.rightCollapsed = !state.ui.rightCollapsed; applyRails(); renderMenubar(); requestAnimationFrame(fitZoom); break;
+    case 'add-tab':
+      if (state.ui.preview) togglePreview(false);
+      addTab();
+      toast('Tab added — rename it in the inspector', { duration: 1600 });
+      break;
+    case 'add-element':
+      if (arg && COMPONENTS[arg]) {
+        if (state.ui.preview) togglePreview(false);
+        addElement(arg);
+        toast(`Added ${COMPONENTS[arg].name}`, { duration: 1300 });
+      }
+      break;
+    case 'open-components': openComponentsModal(); break;
+    case 'open-tour': closeModal(); closeMenus(); startTour(0); break;
+    case 'open-shortcuts': openShortcutsModal(); break;
+    case 'open-docs': openDocsModal(); break;
+    case 'open-about': openAboutModal(); break;
+    case 'quick-edit': focusFirstInspectorField(); break;
+    default: break;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -279,12 +459,123 @@ function closeModal() {
 }
 function modalOpen() { return ($('modal-root')?.innerHTML || '').length > 0; }
 
+// --- component browser -------------------------------------------------------
+
+let browserState = { q: '', group: 'all' };
+
+function browserCards() {
+  const q = browserState.q.trim().toLowerCase();
+  return COMPONENT_LIST.filter((c) => (browserState.group === 'all' || c.group === browserState.group)
+    && (!q || c.name.toLowerCase().includes(q) || c.type.includes(q) || c.hint.toLowerCase().includes(q) || (c.schema || []).some((f) => String(f.label).toLowerCase().includes(q))));
+}
+
+function updateBrowserGrid() {
+  const grid = document.getElementById('browser-grid');
+  if (!grid) return;
+  const list = browserCards();
+  const count = document.getElementById('browser-count');
+  if (count) count.textContent = `${list.length} of ${COMPONENT_LIST.length} components`;
+  document.querySelectorAll('[data-browser-group]').forEach((b) => b.classList.toggle('on', b.dataset.browserGroup === browserState.group));
+  grid.innerHTML = list.length ? list.map((c) => `<div class="browser-card" data-card-type="${c.type}">
+      <div class="browser-card-top"><span class="browser-ic">${icon(c.icon, 16)}</span><div><div class="browser-name">${esc(c.name)}</div><div class="browser-group">${esc(c.group)}</div></div></div>
+      <div class="browser-hint">${esc(c.hint)}</div>
+      <div class="browser-foot"><span class="browser-props">${(c.schema || []).length} prop${(c.schema || []).length === 1 ? '' : 's'}</span><button class="btn-s primary" type="button" data-add-comp="${c.type}">${icon('plus', 12)} Add to page</button></div>
+    </div>`).join('') : `<div style="grid-column:1/-1;padding:34px;text-align:center;color:var(--s-muted);font-size:12.5px">Nothing matches “${esc(browserState.q)}”. Try “toggle”, “table”, “color”…</div>`;
+}
+
+function openComponentsModal() {
+  closeMenus();
+  browserState = { q: '', group: 'all' };
+  openModal(`<div class="modal wide">
+    <div class="modal-head">
+      <span class="modal-ic">${icon('grid', 17)}</span>
+      <div style="flex:1;min-width:0"><div class="modal-title">Component browser</div><div class="modal-sub">Every building block in Vanta — ${COMPONENT_LIST.length} components across Layout, Controls, Inputs and Display</div></div>
+      <button class="icon-btn" type="button" data-close-modal>${icon('x', 16)}</button>
+    </div>
+    <div class="modal-body">
+      <div class="browser-toolbar">
+        <input class="f-input" id="browser-search" type="text" placeholder="Search components, props, hints..." spellcheck="false" autocomplete="off">
+        <button class="pal-filter on" type="button" data-browser-group="all">All</button>
+        ${GROUPS.map((g) => `<button class="pal-filter" type="button" data-browser-group="${g}">${g}</button>`).join('')}
+        <span class="browser-count" id="browser-count"></span>
+      </div>
+      <div class="browser-grid" id="browser-grid"></div>
+    </div>
+  </div>`);
+  const root = $('modal-root');
+  updateBrowserGrid();
+  const search = document.getElementById('browser-search');
+  search.focus();
+  search.addEventListener('input', () => { browserState.q = search.value; updateBrowserGrid(); });
+  root.addEventListener('click', (e) => {
+    const grp = e.target.closest('[data-browser-group]');
+    if (grp) { browserState.group = grp.dataset.browserGroup; updateBrowserGrid(); return; }
+    const add = e.target.closest('[data-add-comp]');
+    if (add) {
+      const type = add.dataset.addComp;
+      closeModal();
+      if (state.ui.preview) togglePreview(false);
+      addElement(type);
+      toast(`Added ${COMPONENTS[type].name} to ${activeTab()?.name || 'page'}`, { tone: 'good', duration: 1600 });
+    }
+  });
+}
+
+// --- shortcuts ---------------------------------------------------------------
+
+const SHORTCUT_GROUPS = [
+  ['Canvas & selection', [
+    ['Click element', ['Select it']],
+    ['Shift + click', ['Add / remove from selection']],
+    ['Hold MB1 + drag on empty canvas', ['Selection box']],
+    ['Drag selected element', ['Move it / the whole selection']],
+    ['Double-click element', ['Jump to its settings']],
+    ['Right-click element / canvas', ['Context menu']],
+    ['Scroll wheel', ['Zoom toward cursor']],
+    ['Space + drag / middle-drag', ['Pan the canvas']],
+    ['Delete / Backspace', ['Delete selection']],
+    ['Arrow keys', ['Move selection up / down']],
+  ]],
+  ['Editing', [
+    ['Ctrl / Cmd + Z', ['Undo']],
+    ['Shift + Ctrl / Cmd + Z', ['Redo']],
+    ['Ctrl / Cmd + C / V', ['Copy / paste elements']],
+    ['Ctrl / Cmd + D', ['Duplicate selection']],
+    ['Ctrl / Cmd + A', ['Select all on page']],
+    ['Esc', ['Deselect / close dialog']],
+  ]],
+  ['Project & view', [
+    ['Ctrl / Cmd + S', ['Save project .json']],
+    ['Ctrl / Cmd + O', ['Open project .json']],
+    ['Ctrl / Cmd + E', ['Export ZIP']],
+    ['Ctrl / Cmd + 0', ['Zoom to fit']],
+    ['Ctrl / Cmd + 1', ['Zoom 100%']],
+    ['?', ['Shortcut sheet']],
+  ]],
+];
+
+function openShortcutsModal() {
+  closeMenus();
+  openModal(`<div class="modal">
+    <div class="modal-head">
+      <span class="modal-ic">${icon('keyboard', 17)}</span>
+      <div style="flex:1;min-width:0"><div class="modal-title">Keyboard & mouse shortcuts</div><div class="modal-sub">Ctrl keys are Cmd on macOS</div></div>
+      <button class="icon-btn" type="button" data-close-modal>${icon('x', 16)}</button>
+    </div>
+    <div class="modal-body">
+      <div class="shortcut-grid">
+        ${SHORTCUT_GROUPS.map(([title, rows]) => `<div class="shortcut-col"><h4>${esc(title)}</h4>${rows.map(([k, d]) => `<div class="shortcut-row"><span>${esc(d[0])}</span><span>${k.split(' + ').map((part) => `<kbd class="k">${esc(part)}</kbd>`).join('')}</span></div>`).join('')}</div>`).join('')}
+      </div>
+    </div>
+    <div class="modal-foot"><button class="btn-s primary" type="button" data-close-modal>Close</button></div>
+  </div>`);
+}
+
 // --- code viewer -----------------------------------------------------------
 
 const LUA_KW = new Set(['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'goto', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while', 'continue']);
 
 function hlLuaLine(line, inBlock) {
-  // minimal tokenizer; handles --[[ ]] block comments across lines via flag object
   let out = '';
   let i = 0;
   if (inBlock.on) {
@@ -299,7 +590,7 @@ function hlLuaLine(line, inBlock) {
       const eq = /^--\[(=*)\[/.exec(rest);
       const close = ']' + eq[1] + ']';
       const end = rest.indexOf(close, eq[0].length);
-      if (end === -1) { out += `<span class="cm">${esc(rest)}</span>`; inBlock.on = true; inBlock.close = close; break; }
+      if (end === -1) { out += `<span class="cm">${esc(rest)}</span>`; inBlock.on = true; break; }
       out += `<span class="cm">${esc(rest.slice(0, end + close.length))}</span>`;
       i += end + close.length;
       continue;
@@ -354,13 +645,14 @@ function codeFiles() {
 let codeState = { tab: 'ui', files: null };
 
 function openCodeModal(tab) {
+  closeMenus();
   codeState.files = codeFiles();
   if (tab) codeState.tab = tab;
   const file = codeState.files.find((f) => f.id === codeState.tab) || codeState.files[0];
   openModal(`<div class="modal wide">
     <div class="modal-head">
       <span class="modal-ic">${icon('code', 17)}</span>
-      <div style="flex:1;min-width:0"><div class="modal-title">Generated code</div><div class="modal-sub">Live view of what the ZIP contains — ${codeState.files.length} files, ready for any Lua executor</div></div>
+      <div style="flex:1;min-width:0"><div class="modal-title">Generated code</div><div class="modal-sub">Live view of what the ZIP contains — ${codeState.files.length} files, interface code only</div></div>
       <button class="btn-s" type="button" id="code-copy">${icon('copy', 13)} Copy file</button>
       <button class="btn-s primary" type="button" id="code-export">${icon('download', 13)} Export ZIP</button>
       <button class="icon-btn" type="button" data-close-modal>${icon('x', 16)}</button>
@@ -385,6 +677,7 @@ function openCodeModal(tab) {
 // --- export ----------------------------------------------------------------
 
 function openExportModal() {
+  closeMenus();
   const p = state.project;
   const s = bundleSummary(p);
   const m = p.meta;
@@ -430,9 +723,9 @@ function openExportModal() {
           </div>
           <div class="exp-box"><h4>What you get</h4>
             <div class="exp-note">
-              • <b style="color:#dfe6ff">Live GUI in Lua</b> — every tab, element, style override, animation, sound and variable converted to Luau.<br>
+              • <b style="color:#dfe6ff">Live interface in Lua</b> — every tab, element, style override, animation, sound and variable converted to Luau.<br>
+              • <b style="color:#dfe6ff">UI only</b> — handler stubs in main.lua wait for your own code; the library ships no game logic.<br>
               • <b style="color:#dfe6ff">Hosting guide</b> — GitHub raw, jsDelivr and GitHub Pages steps in README + a landing page.<br>
-              • <b style="color:#dfe6ff">Handler stubs</b> — main.lua already contains a <code style="font-family:var(--s-mono)">Win:On(...)</code> block for each interactive element.<br>
               • <b style="color:#dfe6ff">Round trip</b> — project.json re-imports into Vanta Studio with ids intact.
             </div>
           </div>
@@ -469,6 +762,7 @@ function doExportZip() {
 // --- docs ------------------------------------------------------------------
 
 function openDocsModal() {
+  closeMenus();
   openModal(`<div class="modal wide">
     <div class="modal-head">
       <span class="modal-ic">${icon('rocket', 17)}</span>
@@ -477,54 +771,193 @@ function openDocsModal() {
     </div>
     <div class="modal-body docs">
       <div class="doc-grid">
-        <div class="doc-card"><b>1 · Compose</b><span>Click or drag components from the left rail. Half-width elements pair up two per row. Drag elements on the canvas (or use the hover tools) to reorder.</span></div>
-        <div class="doc-card"><b>2 · Style</b><span>Select the Window in the structure tree to reach Theme, Sounds, Variables and Project tabs. Every element has per-element style overrides.</span></div>
-        <div class="doc-card"><b>3 · Animate & export</b><span>Add keyframe animations in the timeline, preview them interactively, then export a ZIP with the runtime library, your Lua and a hosting README.</span></div>
+        <div class="doc-card"><b>1 · Compose</b><span>Click or drag any of the ${COMPONENT_LIST.length} components from the left rail, or open the Component browser. Hold MB1 on empty canvas to draw a selection box.</span></div>
+        <div class="doc-card"><b>2 · Style & animate</b><span>Select the Window in the structure tree for Theme, Sounds, Variables and Project. Every element has per-element overrides and keyframe animations.</span></div>
+        <div class="doc-card"><b>3 · Preview & export</b><span>Test it in Interactive preview, then export a ZIP with the runtime library, your Luau UI and a hosting README.</span></div>
       </div>
-      <h3>Designing the interface</h3>
+      <h3>Canvas & selection</h3>
       <ul>
-        <li><b>Window</b> (click the empty canvas background or “Window” in the structure tree): title, subtitle, footer, size, sidebar width, glow, top-bar toggles, search box, profile chip, background image, toggle key.</li>
-        <li><b>Tabs</b>: add with “+” in the canvas toolbar. Click a tab in the preview sidebar (or in the structure tree) to select it for renaming, icon changes, reordering and page-open animations.</li>
-        <li><b>Elements</b>: 18 components across Layout, Controls, Inputs and Display. Selected elements show move / duplicate / delete tools and a <code>var · name</code> chip when bound.</li>
-        <li><b>Search</b>: the window search field filters elements live in preview mode (and the runtime implements the same filter).</li>
+        <li><b>Click</b> an element to select it; <b>Shift-click</b> to add or remove it from a multi-selection. The inspector switches to bulk actions when several are selected.</li>
+        <li><b>Hold MB1 on empty canvas and drag</b> to draw a selection box. Everything the box touches is selected.</li>
+        <li><b>Drag</b> any selected element to move it — dragging one element of a multi-selection moves the whole group together.</li>
+        <li><b>Delete / Backspace</b> deletes the selection. <b>Arrow keys</b> nudge it up or down. <b>Double-click</b> an element to jump straight to its first setting.</li>
+        <li><b>Scroll wheel</b> zooms toward the cursor. <b>Space + drag</b> (or middle-mouse drag) pans. <b>Ctrl/Cmd + 0</b> fits, <b>Ctrl/Cmd + 1</b> is 100%.</li>
+        <li><b>Right-click</b> an element for duplicate, copy, paste, move, width, move-to-tab and delete. Right-click empty canvas for add, select all, paste and view toggles.</li>
+        <li><b>Tabs</b>: add with “+”; select a tab in the preview sidebar or structure tree to rename it, change its icon, reorder it or animate its pages.</li>
+      </ul>
+      <h3>Components</h3>
+      <p>${COMPONENT_LIST.length} components in four groups: <b>Layout</b> (section, divider, label, paragraph, callout, spacer), <b>Controls</b> (button, toggle, checkbox, slider, dropdown, multi select, radio group, segmented control, tag select, keybind), <b>Inputs</b> (text input, textarea, search bar, number stepper, star rating, color picker) and <b>Display</b> (badge, image, stat card, live profile card, progress bar, key-value rows, table, code block, console log, loading spinner, promo card, bar chart).</p>
+      <ul>
+        <li><b>Half-width</b> elements pair up two per row. Every element exposes content fields, binding to a variable, ${13} style overrides and animations.</li>
+        <li><b>Search & filters</b>: filter the palette by group, search by name or property, or open <b>UI → Component browser</b> for cards with descriptions and property counts.</li>
+        <li><b>Profile cards and the top-bar chip</b> render the Roblox user (avatar, display name, @username, status). Point a profile card at any <code>userId</code>.</li>
       </ul>
       <h3>Variables & binding</h3>
-      <p>Open <b>Window → Variables</b> and add entries. A variable has a name (Lua identifier), a type (<code>bool</code>, <code>number</code>, <code>string</code>, <code>Color3</code>, <code>KeyCode</code>), a default and a note. Select an element → <b>Binding &amp; events</b> → pick the variable. At runtime the control initialises from <code>Win.Config.name</code> and writes every change back into it.</p>
+      <p>Open <b>UI → Variables</b> and add entries. A variable has a name (Lua identifier), a type — <code>bool</code>, <code>number</code>, <code>string</code>, <code>Color3</code>, <code>KeyCode</code> or <code>list</code> (a table, for multi select and tag select) — a default and a note. Select an element → <b>Binding &amp; events</b> → pick the variable. At runtime the control initialises from <code>Win.Config.name</code> and writes every change back.</p>
       <pre>Win:On("el_ab12cd", "Changed", function(value)
     print("ui_scale is now", value)
 end)</pre>
       <h3>Animations & keyframes</h3>
       <ul>
-        <li><b>Easy:</b> select any element, tab or the window, then click a preset (Fade In, Slide Up, Pop In, Hover Lift, Click Press, Pulse Loop, Float Loop, Glow Pulse, Sweep Loop, Spin…). Presets are real keyframes — edit them immediately.</li>
-        <li><b>Advanced:</b> the timeline drawer at the bottom edits the selected animation. Add <i>tracks</i> (opacity, offset X/Y, scale, rotation, glow), click a lane to drop keyframes, drag diamonds to retime, and tune time / value / easing per key. Triggers: <code>open</code>, <code>hover</code>, <code>click</code>, <code>loop</code>.</li>
+        <li><b>Easy:</b> select any element, tab or the window, then click a preset (Fade In, Slide Up, Slide In From Left, Pop In, Glow Up, Hover Lift, Click Press, Pulse Loop, Float Loop, Glow Pulse Loop, Sweep Loop, Slow Spin Loop). Presets are real keyframes — edit them immediately.</li>
+        <li><b>Advanced:</b> the timeline drawer edits the selected animation. Add <i>tracks</i> (opacity, offset X/Y, scale, rotation, glow), click a lane to drop keyframes, drag diamonds to retime, and tune time / value / easing per key. Triggers: <code>open</code>, <code>hover</code>, <code>click</code>, <code>loop</code>.</li>
         <li><b>Play &amp; scrub</b> applies the animation to the real canvas element using the same values the Lua runtime tweens. Loop animations also run when you enter interactive preview.</li>
       </ul>
-      <h3>Sounds</h3>
-      <p>Window → <b>Sounds</b> sets one Roblox asset ID per slot (hover, click, toggle on/off, open, close, notification, error, success). Pick from the built-in library or paste any Roblox audio ID. The play button in the designer plays a synthetic browser tone that approximates the slot; the exported runtime plays the real asset through <code>SoundService</code>.</p>
+      <h3>Sounds & themes</h3>
+      <p><b>UI → Sounds</b> sets one Roblox asset ID per slot (hover, click, toggle on/off, open, close, notification, error, success). Pick from the built-in library or paste any Roblox audio ID; the play button previews a synthesised tone in the browser, the runtime plays the real asset through <code>SoundService</code>. <b>UI → Theme</b> offers ${45} presets (Compkiller, Fluent, Gamesense, Luna, Neverlose, Obsidian, Tokyo, Informant, Abyss, Akiri, Atlas, Bracket, Center, Cerberus, Criminality, Discord, Elerium, Engo, Finity, Flux, GameSneeze, Hydra, Jan, Ligma, Linoria, Luminosity, Mercury, Octernal, Orion, PPHud, Pepsi, Rayfield, Shadow, Splix, Vanis, Venus, Void, Yun, XSX, Hologram, Synthwave, Carbon, Prism, Midnight Ember, Aurora Glass) with every colour token, radius, glow, gradient angle and font editable.</p>
       <h3>Interactive preview</h3>
-      <p>“Interactive preview” disables editing and makes the canvas behave like the runtime: toggles flip, sliders drag, dropdowns open, keybinds capture your next key, colour swatches open your OS picker, buttons fire click animations and open animation / loop timelines run. The HUD under the window shows live variable values. Press <b>${esc(state.project.window.toggleKey)}</b> is not captured in the browser; test show/hide inside Roblox.</p>
+      <p>“Interactive preview” (canvas toolbar, or <b>View</b> menu) makes the canvas behave like the runtime: toggles and checkboxes flip, sliders drag, dropdowns and multi-selects open, radio and segmented options switch, tags toggle, steppers step, star ratings rate, keybinds capture your next key, colour swatches open your OS picker, buttons fire click animations and open / loop timelines run. The live-variables strip under the window shows bound values changing.</p>
       <h3>Export & hosting</h3>
       <ol>
-        <li>Click <b>Export</b>, fill in GitHub username / repository / branch, then <b>Download .zip</b>.</li>
+        <li>Click <b>Export ZIP</b> (top bar, Project menu or Ctrl/Cmd+E), fill in GitHub username / repository / branch, then <b>Download .zip</b>.</li>
         <li>Create a public GitHub repo and upload every file from the ZIP (keep the <code>lib/</code> folder).</li>
         <li>Run in an executor: <code>loadstring(game:HttpGet("https://raw.githubusercontent.com/USER/REPO/BRANCH/main.lua"))()</code>.</li>
-        <li>Optional: enable GitHub Pages (Settings → Pages → main / root) to publish the landing page at the ZIP’s <code>index.html</code>. The README inside the ZIP walks through all of it, plus the runtime API, theming, sounds and troubleshooting.</li>
+        <li>Optional: enable GitHub Pages (Settings → Pages → main / root) to publish the landing page from the ZIP’s <code>index.html</code>. The README inside the ZIP covers hosting, the runtime API, theming, sounds and troubleshooting.</li>
       </ol>
-      <h3>Shortcuts</h3>
-      <ul>
-        <li><code>Ctrl/Cmd + Z</code> undo · <code>Shift + Ctrl/Cmd + Z</code> redo · <code>Ctrl/Cmd + S</code> save project JSON · <code>Ctrl/Cmd + E</code> export</li>
-        <li><code>Delete</code> removes the selected element · arrow keys nudge the selected element up/down in the flow · <code>Esc</code> leaves preview or closes a dialog</li>
-      </ul>
-      <div class="doc-call">Vanta builds the <b>interface</b> only. The exported <code>main.lua</code> gives every control an empty handler stub; the library never contains game logic. Your project autosaves to this browser’s localStorage after every change — use <b>Save .json</b> for a portable backup.</div>
+      <div class="doc-call">Vanta builds the <b>interface</b> only. The exported <code>main.lua</code> gives every control an empty handler stub; the library never contains game logic. Your project autosaves to this browser’s localStorage after every change — use <b>Project → Save project</b> for a portable backup.</div>
       <h3>Runtime notes</h3>
       <ul>
-        <li>The exported library is <b>VantaUI.lua</b>, a self-contained Luau runtime (~1800 lines): it builds a ScreenGui (via <code>gethui()</code> with CoreGui / PlayerGui fallbacks), lays out elements, applies themes, tweens animations, plays sounds and exposes the API in the README.</li>
+        <li>The exported library is <b>VantaUI.lua</b>, a self-contained Luau runtime: it builds a ScreenGui (via <code>gethui()</code> with CoreGui / PlayerGui fallbacks), lays out elements, applies themes, tweens animations, plays sounds and exposes the API in the README.</li>
         <li>Profile cards and the top-bar chip read the real Roblox user (<code>LocalPlayer.DisplayName</code>, <code>LocalPlayer.Name</code>, <code>GetUserThumbnailAsync</code>).</li>
-        <li>Theme presets (Compkiller, Fluent, Gamesense, Luna, Neverlose, Obsidian, Tokyo, Informant, Abyss, Akiri, Atlas, Bracket, Center, Cerberus, Criminality, Discord, Elerium, Engo, Finity, Flux, GameSneeze, Hydra, Jan, Ligma, Linoria, Luminosity, Mercury, Octernal, Orion, PPHud, Pepsi, Rayfield, Shadow, Splix, Vanis, Venus, Void, Yun, XSX, … and more) are original style interpretations; they are not affiliated with those libraries.</li>
+        <li>Theme preset names (Compkiller, Fluent, Gamesense, Luna, Neverlose, Obsidian, Rayfield, …) are style references only — every theme, line of code and the runtime are original and unaffiliated with those projects.</li>
       </ul>
     </div>
-    <div class="modal-foot"><button class="btn-s primary" type="button" data-close-modal>Got it — back to building</button></div>
+    <div class="modal-foot"><button class="btn-s" type="button" data-cmd="open-tour">${icon('rocket', 13)} Guided tour</button><button class="btn-s primary" type="button" data-close-modal>Back to building</button></div>
   </div>`);
+  $('modal-root').querySelectorAll('.modal-foot [data-cmd]').forEach((b) => b.addEventListener('click', () => { closeModal(); runCommand(b.dataset.cmd); }));
+}
+
+function openAboutModal() {
+  closeMenus();
+  openModal(`<div class="modal" style="width:min(560px,100%)">
+    <div class="modal-head">
+      <span class="modal-ic">${icon('sparkles', 17)}</span>
+      <div style="flex:1;min-width:0"><div class="modal-title">Vanta Studio</div><div class="modal-sub">Roblox UI-only designer · v2</div></div>
+      <button class="icon-btn" type="button" data-close-modal>${icon('x', 16)}</button>
+    </div>
+    <div class="modal-body docs">
+      <p>A browser workshop for designing <b>Roblox user interfaces</b> — script-hub menus, dashboards and control panels — and exporting them as a hostable Luau UI library.</p>
+      <ul>
+        <li><b>${COMPONENT_LIST.length} components</b>, 45 themes, 12 animation presets, keyframe timeline, nine sound slots, variables and binding.</li>
+        <li><b>Canvas:</b> wheel zoom, Space/middle-drag pan, marquee selection, multi-select, drag-move, context menu, undo/redo.</li>
+        <li><b>Export:</b> runtime library, generated spec, loader with handler stubs, single-file build, landing page and README. Interface code only — no game logic.</li>
+      </ul>
+      <div class="doc-call">Everything runs locally in your browser. Projects autosave to localStorage; nothing is uploaded. Theme preset names are style homages, not affiliations.</div>
+    </div>
+    <div class="modal-foot"><button class="btn-s" type="button" data-cmd="open-tour">${icon('rocket', 13)} Take the tour</button><button class="btn-s primary" type="button" data-close-modal>Close</button></div>
+  </div>`);
+  $('modal-root').querySelectorAll('.modal-foot [data-cmd]').forEach((b) => b.addEventListener('click', () => { closeModal(); runCommand(b.dataset.cmd); }));
+}
+
+// ---------------------------------------------------------------------------
+// context menu
+// ---------------------------------------------------------------------------
+
+function ctxItem(ic, label, cmd, arg = '', opts = {}) {
+  return `<button class="menu-entry ${opts.danger ? 'danger' : ''}" type="button" data-ctx-cmd="${cmd}" data-arg="${esc(arg)}" ${opts.disabled ? 'disabled' : ''}>
+    <span class="me-ic">${icon(ic, 13)}</span><span class="me-label">${esc(label)}</span>${opts.kbd ? `<span class="me-kbd">${esc(opts.kbd)}</span>` : ''}
+  </button>`;
+}
+
+function closeCtx() {
+  if (ctxEl) { ctxEl.remove(); ctxEl = null; }
+}
+
+function openCtx(x, y, html) {
+  closeCtx();
+  ctxEl = document.createElement('div');
+  ctxEl.className = 'ctx-menu';
+  ctxEl.innerHTML = html;
+  document.body.appendChild(ctxEl);
+  const r = ctxEl.getBoundingClientRect();
+  ctxEl.style.left = Math.max(6, Math.min(x, window.innerWidth - r.width - 8)) + 'px';
+  ctxEl.style.top = Math.max(6, Math.min(y, window.innerHeight - r.height - 8)) + 'px';
+}
+
+function initContextMenu() {
+  const vp = $('viewport');
+  vp.addEventListener('contextmenu', (e) => {
+    if (state.ui.preview || modalOpen()) return;
+    if (!e.target.closest('#viewport')) return;
+    e.preventDefault();
+    closeMenus();
+    const elDom = e.target.closest('.el');
+    if (elDom) {
+      const id = elDom.dataset.id;
+      const multi = state.ui.multi || [];
+      if (!(multi.length > 1 && multi.includes(id))) {
+        if (!(state.selectedId === 'el:' + id && multi.length === 1)) select('el:' + id);
+      }
+      const hit = findElement(id);
+      if (!hit) return;
+      const otherTabs = state.project.tabs.filter((t) => t.id !== hit.tab.id);
+      const isMulti = (state.ui.multi || []).length > 1;
+      const head = isMulti ? `${state.ui.multi.length} elements selected` : elementLabel(hit.el);
+      let html = `<div class="menu-head">${esc(String(head).slice(0, 40))}</div>`;
+      if (!isMulti) html += ctxItem('sliders', 'Edit properties', 'quick-edit', '', { kbd: 'Dbl-click' });
+      html += ctxItem('copy', 'Duplicate', 'duplicate-selection', '', { kbd: 'Ctrl D' });
+      html += ctxItem('copy', 'Copy', 'copy-selection', '', { kbd: 'Ctrl C' });
+      html += ctxItem('layers', 'Paste', 'paste', '', { kbd: 'Ctrl V', disabled: !(state.ui.clipboard && state.ui.clipboard.length) });
+      html += '<div class="menu-sep"></div>';
+      html += ctxItem('arrowUp', 'Move up', 'move-up', '', { kbd: '←' });
+      html += ctxItem('arrowDown', 'Move down', 'move-down', '', { kbd: '→' });
+      html += '<div class="menu-head">Set width</div>';
+      html += ctxItem('panel', 'Full width', 'set-span', 'full') + ctxItem('panel', 'Half width', 'set-span', 'half');
+      if (otherTabs.length) html += `<div class="menu-head">Move to tab</div>${otherTabs.map((t) => ctxItem(t.icon || 'box', t.name, 'move-to-tab', t.id)).join('')}`;
+      html += `<div class="menu-sep"></div>${ctxItem('trash', isMulti ? 'Delete selection' : 'Delete', 'delete-selection', '', { kbd: 'Del', danger: true })}`;
+      openCtx(e.clientX, e.clientY, html);
+    } else if (e.target.closest('#app-window') || e.target.closest('#stage-wrap')) {
+      const clipN = state.ui.clipboard ? state.ui.clipboard.length : 0;
+      const html = `<div class="menu-head">Canvas</div>
+        ${ctxItem('grid', 'Add component…', 'open-components')}
+        ${ctxItem('cursorBox', 'Select all elements', 'select-all', '', { kbd: 'Ctrl A' })}
+        ${ctxItem('layers', clipN ? `Paste (${clipN})` : 'Paste', 'paste', '', { kbd: 'Ctrl V', disabled: !clipN })}
+        <div class="menu-sep"></div>
+        ${ctxItem('monitor', 'Window settings', 'focus-insp:window')}
+        ${ctxItem('palette', 'Theme presets', 'focus-insp:theme')}
+        ${ctxItem(state.ui.preview ? 'x' : 'play', state.ui.preview ? 'Exit preview' : 'Interactive preview', 'toggle-preview')}
+        <div class="menu-sep"></div>
+        ${ctxItem('rocket', 'Guided tour', 'open-tour')}`;
+      openCtx(e.clientX, e.clientY, html);
+    }
+  });
+  document.addEventListener('pointerdown', (e) => { if (ctxEl && !ctxEl.contains(e.target)) closeCtx(); }, true);
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ctx-cmd]');
+    if (!b || b.disabled) return;
+    const cmd = b.dataset.ctxCmd;
+    const arg = b.dataset.arg || undefined;
+    closeCtx();
+    runCommand(cmd, arg);
+  });
+  vp.addEventListener('scroll', closeCtx, true);
+  vp.addEventListener('wheel', closeCtx, { passive: true });
+}
+
+function focusFirstInspectorField() {
+  const zone = document.querySelector('#inspector .is-sec.open .is-body');
+  const field = zone ? zone.querySelector('input[data-scope="node"], textarea[data-scope="node"], select[data-scope="node"]') : null;
+  if (!field) return;
+  field.scrollIntoView({ block: 'nearest' });
+  field.focus({ preventScroll: true });
+  if (field.tagName === 'INPUT' && field.type === 'text' && field.select) field.select();
+}
+
+function initQuickEdit() {
+  // canvas.js detects the double-click (it survives the re-render between clicks)
+  window.addEventListener('vanta:quick-edit', () => {
+    requestAnimationFrame(() => requestAnimationFrame(() => focusFirstInspectorField()));
+  });
+  // fallback for double-clicks on the page background (no re-render happens there)
+  $('viewport').addEventListener('dblclick', (e) => {
+    if (state.ui.preview) return;
+    const elDom = e.target.closest('.el') || document.elementFromPoint(e.clientX, e.clientY)?.closest('.el');
+    if (!elDom) return;
+    e.preventDefault();
+    const id = elDom.dataset.id;
+    if (!(state.selectedId === 'el:' + id && (state.ui.multi || []).length === 1)) select('el:' + id);
+    requestAnimationFrame(() => requestAnimationFrame(() => focusFirstInspectorField()));
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -533,33 +966,51 @@ end)</pre>
 
 function initShortcuts() {
   window.addEventListener('keydown', (e) => {
-    const typing = e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
+    const typing = isTypingTarget(e.target);
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); downloadProjectJson(); return; }
     if (mod && e.key.toLowerCase() === 'e') { e.preventDefault(); openExportModal(); return; }
     if (e.key === 'Escape') {
+      if (ctxEl) { closeCtx(); return; }
+      if (closeMenus()) return;
       if (modalOpen()) { closeModal(); return; }
-      if (state.ui.preview) { state.ui.preview = false; setPreviewUi(false); exitPreview(); return; }
+      if (state.ui.preview) { togglePreview(false); return; }
       if (typing) { e.target.blur(); return; }
-      select('window');
+      deselect();
       return;
     }
     if (typing || modalOpen()) return;
+    if (e.key === '?') { e.preventDefault(); openShortcutsModal(); return; }
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
-      if (state.ui.preview) { state.ui.preview = false; setPreviewUi(false); exitPreview(); }
+      if (state.ui.preview) togglePreview(false);
       if (e.shiftKey) redo(); else undo();
       return;
     }
-    if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+    if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); if (state.ui.preview) togglePreview(false); redo(); return; }
+    if (mod && e.key.toLowerCase() === 'a') {
+      if (e.target.closest && e.target.closest('#app-window')) return;
+      e.preventDefault();
+      runCommand('select-all');
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'c') { e.preventDefault(); runCommand('copy-selection'); return; }
+    if (mod && e.key.toLowerCase() === 'v') { e.preventDefault(); runCommand('paste'); return; }
+    if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); runCommand('duplicate-selection'); return; }
+    if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); runCommand('open-json'); return; }
+    if (mod && e.key === '0') { e.preventDefault(); fitZoom(); return; }
+    if (mod && e.key === '1') { e.preventDefault(); setZoom(1); return; }
     if (state.ui.preview) return;
-    if (state.selectedId.startsWith('el:')) {
-      const id = state.selectedId.slice(3);
-      const hit = findElement(id);
-      if (!hit) return;
-      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); window.dispatchEvent(new CustomEvent('vanta:delete-selected')); return; }
-      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); window.dispatchEvent(new CustomEvent('vanta:move-selected', { detail: { dir: -1 } })); return; }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); window.dispatchEvent(new CustomEvent('vanta:move-selected', { detail: { dir: 1 } })); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (state.selectedId.startsWith('el:')) { e.preventDefault(); runCommand('delete-selection'); }
+      return;
+    }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+      if (state.selectedId.startsWith('el:')) { e.preventDefault(); moveSelection(-1); }
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+      if (state.selectedId.startsWith('el:')) { e.preventDefault(); moveSelection(1); }
     }
   });
 }
@@ -574,6 +1025,7 @@ function onRender(kinds) {
   if (kinds.includes('inspector')) { renderInspector(); const name = $('proj-name'); if (name && document.activeElement !== name) name.value = state.project.meta.name; }
   if (kinds.includes('timeline')) renderTimeline();
   updateHistoryButtons();
+  renderMenubar();
 }
 
 function boot() {
@@ -582,38 +1034,35 @@ function boot() {
 
   subscribe((kinds) => onRender(kinds));
 
+  initMenubar();
   initPalette();
   initStructure();
   initTabs();
   initCanvasToolbar();
   initTopbar();
+  initContextMenu();
+  initQuickEdit();
   initInspector();
   initTimeline();
   initShortcuts();
 
-  window.addEventListener('vanta:delete-selected', () => {
-    const id = state.selectedId.slice(3);
-    import('./state.js').then((m) => m.deleteElement(id));
-  });
-  window.addEventListener('vanta:move-selected', (e) => {
-    const id = state.selectedId.slice(3);
-    import('./state.js').then((m) => m.moveElement(id, e.detail.dir));
-  });
-
-  $('tab-add').addEventListener('click', () => {
-    if (state.ui.preview) { state.ui.preview = false; setPreviewUi(false); exitPreview(); }
-    addTab();
-    toast('Tab added — rename it in the inspector', { duration: 1600 });
-  });
-
+  applyRails();
   renderPalette();
   renderInspector();
   renderStructure();
   renderTabs();
   renderTimeline();
   renderCanvas();
+  renderMenubar();
   updateHistoryButtons();
+  const name = $('proj-name');
+  if (name) name.value = state.project.meta.name;
   requestAnimationFrame(() => fitZoom());
+
+  // First visit: launch the guided tour shortly after the studio settles.
+  let seen = '1';
+  try { seen = localStorage.getItem(TOUR_SEEN_KEY) || ''; } catch { /* ignore */ }
+  if (seen !== '1') setTimeout(() => { if (!modalOpen() && !state.ui.preview) startTour(0); }, 850);
 
   document.body.classList.add('ready');
 }

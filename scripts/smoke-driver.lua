@@ -145,6 +145,96 @@ for _, tab in ipairs(spec.tabs) do
 			Win:SetValue(el.id, 50)
 			assert(item.get() == 50, "progress SetValue failed")
 			stats.values = stats.values + 1
+		elseif el.type == "checkbox" then
+			local before = item.get()
+			MOCK.fire(item.frame, "InputBegan", MOCK.input("MouseButton1"))
+			assert(item.get() == not before, "checkbox did not flip")
+			if el.bind then assert(Win.Config[el.bind] == item.get(), "checkbox binding not written") end
+			stats.values = stats.values + 1
+		elseif el.type == "radiogroup" or el.type == "segmented" then
+			local container = el.type == "segmented" and item.frame:FindFirstChild("Seg") or item.frame
+			assert(container, "radio/segmented container missing")
+			local opt2 = container:FindFirstChild("Opt2") or container:FindFirstChild("Opt1")
+			assert(opt2, "radio/segmented option missing")
+			local picked = nil
+			Win:On(el.id, "Changed", function(v) picked = v end)
+			MOCK.fire(opt2, "MouseButton1Click")
+			assert(picked ~= nil, el.type .. " did not fire Changed")
+			assert(item.get() == picked, el.type .. " value mismatch")
+			if el.bind then assert(Win.Config[el.bind] == picked, el.type .. " binding not written") end
+			stats.fired = stats.fired + 1
+		elseif el.type == "multiselect" then
+			local box = item.frame:FindFirstChild("Box")
+			assert(box, "multiselect box missing")
+			MOCK.fire(box, "MouseButton1Click")
+			local list = item.frame.Parent:FindFirstChild(el.id .. "_List")
+			assert(list, "multiselect list not built")
+			local scroll = list:FindFirstChildOfClass("ScrollingFrame")
+			local opt = scroll:FindFirstChild("Opt1") or scroll:FindFirstChild("Opt2")
+			assert(opt, "multiselect option missing")
+			local picked = nil
+			Win:On(el.id, "Changed", function(v) picked = v end)
+			MOCK.fire(opt, "MouseButton1Click")
+			assert(type(picked) == "table", "multiselect did not emit a table")
+			local got = item.get()
+			assert(type(got) == "table" and #got >= 1, "multiselect get() empty")
+			if el.bind then assert(type(Win.Config[el.bind]) == "table", "multiselect binding not a table") end
+			stats.fired = stats.fired + 1
+		elseif el.type == "tags" then
+			local strip = item.frame:FindFirstChild("Strip")
+			assert(strip, "tags strip missing")
+			local tag1 = strip:FindFirstChild("Tag1")
+			assert(tag1, "tags chip missing")
+			local picked = nil
+			Win:On(el.id, "Changed", function(v) picked = v end)
+			MOCK.fire(tag1, "MouseButton1Click")
+			assert(picked ~= nil, "tags did not fire Changed")
+			if el.bind then assert(Win.Config[el.bind] ~= nil, "tags binding not written") end
+			stats.fired = stats.fired + 1
+		elseif el.type == "stepper" then
+			local plus = item.frame:FindFirstChild("Plus")
+			assert(plus, "stepper plus button missing")
+			local before = item.get()
+			local picked = nil
+			Win:On(el.id, "Changed", function(v) picked = v end)
+			MOCK.fire(plus, "MouseButton1Click")
+			assert(picked ~= nil and picked ~= before, "stepper did not change value")
+			assert(item.get() == picked, "stepper value mismatch")
+			if el.bind then assert(Win.Config[el.bind] == picked, "stepper binding not written") end
+			stats.fired = stats.fired + 1
+		elseif el.type == "rating" then
+			local star1 = item.frame:FindFirstChild("Star1")
+			assert(star1, "rating star missing")
+			local picked = nil
+			Win:On(el.id, "Changed", function(v) picked = v end)
+			MOCK.fire(star1, "MouseButton1Click")
+			assert(picked == 1 and item.get() == 1, "rating did not set to 1")
+			if el.bind then assert(Win.Config[el.bind] == 1, "rating binding not written") end
+			stats.fired = stats.fired + 1
+		elseif el.type == "search" then
+			local inner = item.frame:FindFirstChild("Box")
+			local tb = inner and inner:FindFirstChildOfClass("TextBox")
+			assert(tb, "search TextBox missing")
+			tb.Text = "query"
+			MOCK.fire(tb, "FocusLost", true)
+			assert(item.get() == "query", "search FocusLost did not commit")
+			if el.bind then assert(Win.Config[el.bind] == "query", "search binding not written") end
+			stats.values = stats.values + 1
+		elseif el.type == "promo" then
+			local btn = item.frame:FindFirstChild("PromoBtn")
+			assert(btn, "promo button missing")
+			local hits = 0
+			Win:On(el.id, "Click", function() hits = hits + 1 end)
+			MOCK.fire(btn, "MouseButton1Click")
+			assert(hits == 1, "promo button did not fire Click")
+			stats.fired = stats.fired + 1
+		elseif el.type == "codeblock" then
+			local cb = item.frame:FindFirstChild("CopyBtn")
+			assert(cb, "codeblock copy button missing")
+			MOCK.fire(cb, "MouseButton1Click")
+			stats.fired = stats.fired + 1
+		elseif el.type == "console" or el.type == "chart" or el.type == "spinner" or el.type == "table" or el.type == "keyvalue" or el.type == "spacer" then
+			stats.values = stats.values + 0 -- display-only, already verified as built
 		end
 	end
 end

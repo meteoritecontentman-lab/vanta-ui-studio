@@ -3,12 +3,14 @@
 import {
   state, selectedNode, select, commit, emit, deleteElement, duplicateElement, addTab, deleteTab, moveTab,
   setThemePreset, addVariable, deleteVariable, ensureUniqueVarName, addAnimToSelected, removeAnim, currentAnim,
-  ensureSelection, findElement,
+  ensureSelection, findElement, isMultiSelected, selectedElements, toggleInSelection, setSelectionSpan, bindSelection,
+  moveSelectionToTab, moveSelection, duplicateSelected, deleteSelected, copySelected, activeTab,
 } from './state.js';
-import { COMPONENTS, STYLE_SCHEMA, GROUPS } from './components.js';
+import { COMPONENTS, STYLE_SCHEMA, GROUPS, elementLabel } from './components.js';
 import { THEME_PRESETS, THEME_KEYS, FONTS, ANIM_PRESETS, ANIM_TRIGGERS, SOUND_SLOTS, SOUND_LIBRARY, VARIABLE_TYPES } from './presets.js';
 import { icon, ICON_NAMES } from './icons.js';
 import { previewSlot } from './sfx.js';
+import { toast } from './toast.js';
 
 const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -125,9 +127,11 @@ function elementPanel(sel_) {
   const bindInfo = el.bind
     ? (() => { const v = vars.find((x) => x.name === el.bind); return v ? `<div class="f-note">Bound to <b style="color:#bfe9ff;font-family:var(--s-mono)">${esc(v.name)}</b> (${esc(VARIABLE_TYPES.find((t) => t.id === v.type)?.label || v.type)}). The runtime reads the variable default and writes every change back into <code style="font-family:var(--s-mono)">Win.Config.${esc(v.name)}</code>.</div>` : ''; })()
     : `<div class="f-note">Not bound. Pick a variable so the runtime loads this control's state from <code style="font-family:var(--s-mono)">Win.Config</code> and stores changes there.</div>`;
+  const returnsTable = ['multiselect', 'tags'].includes(el.type) && !(el.type === 'tags' && el.props.multi === false);
   const binding = `
     ${row('Variable', sel('node', 'bind', el.bind || '', [['', '— not bound —'], ...vars.map((v) => [v.name, `${v.name} · ${v.type}`])], { changeOnly: true }))}
     ${bindInfo}
+    ${returnsTable ? `<div class="f-note">This control returns a table of selected options — bind it to a <b>List</b> variable so the runtime stores the selection in <code style="font-family:var(--s-mono)">Win.Config</code>.</div>` : ''}
     <div class="f-note">Events: ${events.map((e) => `<code style="font-family:var(--s-mono);color:#9fe8ff">${e}</code>`).join(', ')} — handled in <code style="font-family:var(--s-mono)">main.lua</code>: <code style="font-family:var(--s-mono)">Win:On("${esc(el.id)}", "${events[0]}", function(value) ... end)</code></div>`;
 
   const style = STYLE_SCHEMA.map((f) => fieldRow(f, el.style?.[f.key], 'node', 'style.')).join('');
@@ -138,6 +142,43 @@ function elementPanel(sel_) {
       ${section('binding', 'Binding & events', binding)}
       ${section('style', 'Style overrides', `<div class="f-note" style="padding-top:0">Every field here overrides the active theme for this element only.</div>${style}`)}
       ${section('anims', 'Animations', animsBlock(el))}
+    </div>`;
+}
+
+function multiPanel() {
+  const els = selectedElements();
+  const n = els.length;
+  const vars = state.project.variables;
+  const otherTabs = state.project.tabs.filter((t) => t.id !== state.activeTabId);
+  const rows = els.map((el) => {
+    const meta = COMPONENTS[el.type] || { icon: 'box', name: el.type };
+    const isPrimary = state.selectedId === 'el:' + el.id;
+    return `<div class="multi-row ${isPrimary ? 'primary' : ''}" data-action="bulk-focus" data-id="${el.id}" title="Click to edit only this element">
+      <span class="mr-ic">${icon(meta.icon, 13)}</span>
+      <span class="mr-txt"><b>${esc(elementLabel(el))}</b><i>${esc(meta.name)}${el.bind ? ' · var ' + esc(el.bind) : ''}</i></span>
+      ${isPrimary ? '<span class="mr-tag">primary</span>' : ''}
+      <button class="icon-btn" type="button" data-action="bulk-remove" data-id="${el.id}" title="Remove from selection">${icon('x', 11)}</button>
+    </div>`;
+  }).join('');
+  return `
+    <div class="insp-body">
+      ${section('content', `Selection · ${n} elements`, `<div class="multi-list">${rows}</div>
+        <div class="f-note">Shift-click elements on the canvas to add or remove them. Drag any selected element to move the whole group. The timeline below edits the primary element.</div>`)}
+      ${section('binding', 'Bulk actions', `
+        <div class="multi-actions">
+          <button class="btn-s" type="button" data-action="bulk-dup">${icon('copy', 13)} Duplicate</button>
+          <button class="btn-s" type="button" data-action="bulk-up">${icon('arrowUp', 13)} Move up</button>
+          <button class="btn-s" type="button" data-action="bulk-down">${icon('arrowDown', 13)} Move down</button>
+          <button class="btn-s" type="button" data-action="bulk-copy">${icon('copy', 13)} Copy</button>
+          <button class="btn-s ghost" type="button" data-action="bulk-span" data-span="full">Full width</button>
+          <button class="btn-s ghost" type="button" data-action="bulk-span" data-span="half">Half width</button>
+          <button class="btn-s danger" type="button" data-action="bulk-del">${icon('trash', 13)} Delete</button>
+        </div>
+        <div style="height:8px"></div>
+        ${row('Bind all to', sel('bulk', 'bind', '', [['', '— not bound —'], ...vars.map((v) => [v.name, `${v.name} · ${v.type}`])]))}
+        ${otherTabs.length ? row('Move all to tab', sel('bulk', 'movetab', '', [['', '— choose a tab —'], ...otherTabs.map((t) => [t.id, t.name])])) : '<div class="f-note">Only one tab exists — add another from the + button above the canvas.</div>'}
+        <div class="f-note">Content, style and animation overrides are edited one element at a time: click a row above to focus it.</div>
+      `)}
     </div>`;
 }
 
@@ -206,6 +247,7 @@ function varsPanel() {
     const defCtl = v.type === 'bool' ? sw('vars', 'default', v.default === true)
       : v.type === 'number' ? num('vars', 'default', v.default, { step: 0.1 })
       : v.type === 'color' ? color('vars', 'default', typeof v.default === 'string' ? v.default : '#7c5cff')
+      : v.type === 'list' ? inp('vars', 'default', Array.isArray(v.default) ? v.default.join(', ') : String(v.default ?? ''), { placeholder: 'one, two, three' })
       : inp('vars', 'default', v.default, { placeholder: 'value' });
     return `<div class="var-card" data-var-index="${i}">
       <div class="var-top">
@@ -219,7 +261,7 @@ function varsPanel() {
     </div>`;
   }).join('') || `<div class="f-note">No variables yet. Variables become a <code style="font-family:var(--s-mono)">Config</code> table in the export: <code style="font-family:var(--s-mono)">Win.Config.name</code>.</div>`;
   return `${cards}<button class="btn-s ghost" type="button" data-action="var-add" style="width:100%;margin-top:4px">${icon('plus', 13)} Add variable</button>
-    <div class="f-note">Names must be valid Lua identifiers (letters, digits, underscore). Bind a control to a variable from the element's “Binding” section. Types: <code style="font-family:var(--s-mono)">bool</code>, <code style="font-family:var(--s-mono)">number</code>, <code style="font-family:var(--s-mono)">string</code>, <code style="font-family:var(--s-mono)">Color3</code>, <code style="font-family:var(--s-mono)">KeyCode</code>.</div>`;
+    <div class="f-note">Names must be valid Lua identifiers (letters, digits, underscore). Bind a control to a variable from the element's “Binding” section. Types: <code style="font-family:var(--s-mono)">bool</code>, <code style="font-family:var(--s-mono)">number</code>, <code style="font-family:var(--s-mono)">string</code>, <code style="font-family:var(--s-mono)">Color3</code>, <code style="font-family:var(--s-mono)">KeyCode</code>, <code style="font-family:var(--s-mono)">list</code> (table — for Multi Select and Tag Select; default values are comma separated).</div>`;
 }
 
 function projectPanel() {
@@ -316,6 +358,14 @@ export function renderInspector() {
         <button class="icon-btn" type="button" data-action="tab-right" title="Move right">${icon('redo', 14)}</button>
         <button class="icon-btn danger" type="button" data-action="tab-del" title="Delete tab">${icon('trash', 14)}</button>
       </div>${tabPanel(sel_)}`;
+  } else if (isMultiSelected()) {
+    const count = selectedElements().length;
+    html = `<div class="insp-head">
+        <span class="insp-ic">${icon('cursorBox', 16)}</span>
+        <div class="insp-titles"><div class="insp-title">${count} elements selected</div><div class="insp-sub">multi-selection · ${esc(activeTab()?.name || '')}</div></div>
+        <button class="icon-btn" type="button" data-action="bulk-dup" title="Duplicate selected (Ctrl/Cmd+D)">${icon('copy', 14)}</button>
+        <button class="icon-btn danger" type="button" data-action="bulk-del" title="Delete selected (Del)">${icon('trash', 14)}</button>
+      </div>${multiPanel()}`;
   } else {
     const meta = COMPONENTS[sel_.el.type] || { name: sel_.el.type, icon: 'box' };
     html = `<div class="insp-head">
@@ -436,6 +486,15 @@ function onInput(e) {
 
 function onChange(e) {
   const t = e.target;
+  if (t.dataset.scope === 'bulk') {
+    if (t.dataset.path === 'bind') {
+      bindSelection(t.value || null);
+      toast(t.value ? `Bound ${selectedElements().length} elements to ${t.value}` : 'Cleared variable binding', { duration: 1500 });
+    } else if (t.dataset.path === 'movetab' && t.value) {
+      moveSelectionToTab(t.value);
+    }
+    return;
+  }
   if (t.dataset.varField) { handleVarChange(t); return; }
   if (t.dataset.soundSlot) {
     const key = t.dataset.soundSlot;
@@ -507,6 +566,14 @@ const ACTIONS = {
   'tab-left': () => { const s = selectedNode(); if (s.tab) moveTab(s.tab.id, -1); },
   'tab-right': () => { const s = selectedNode(); if (s.tab) moveTab(s.tab.id, 1); },
   'tab-del': () => { const s = selectedNode(); if (s.tab) deleteTab(s.tab.id); },
+  'bulk-focus': (el) => { if (el.dataset.id) select('el:' + el.dataset.id); },
+  'bulk-remove': (el) => { if (el.dataset.id) toggleInSelection(el.dataset.id); },
+  'bulk-dup': () => { const n = duplicateSelected(); if (n) toast(`Duplicated ${n} element${n === 1 ? '' : 's'}`, { duration: 1300 }); },
+  'bulk-del': () => { const n = deleteSelected(); if (n) toast(`Deleted ${n} element${n === 1 ? '' : 's'}`, { duration: 1300 }); },
+  'bulk-up': () => moveSelection(-1),
+  'bulk-down': () => moveSelection(1),
+  'bulk-copy': () => { const n = copySelected(); if (n) toast(`Copied ${n} element${n === 1 ? '' : 's'} — paste with Ctrl/Cmd+V`, { duration: 1700 }); },
+  'bulk-span': (el) => { setSelectionSpan(el.dataset.span); },
 };
 
 function onClick(e) {
@@ -563,6 +630,7 @@ function handleVarDefaultInput(t) {
   let value;
   if (kind === 'bool') value = t.checked;
   else if (kind === 'number') value = Number(t.value) || 0;
+  else if (v.type === 'list') value = String(t.value || '').split(',').map((s) => s.trim()).filter(Boolean);
   else value = t.value;
   commit('Variable default', (p) => { p.variables[index].default = value; }, { kinds: ['canvas', 'timeline'], coalesce: 'var:' + index });
   // mirror color text/picker

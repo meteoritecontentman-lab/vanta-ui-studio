@@ -135,6 +135,34 @@ local function font_of(name, bold)
 	return Enum.Font.Gotham
 end
 
+local function fmt_number(n)
+	n = tonumber(n) or 0
+	if n == math.floor(n) then return tostring(math.floor(n)) end
+	local s = string.format("%.4f", n)
+	s = s:gsub("0+$", ""):gsub("%.$", "")
+	return s
+end
+
+local function lines_of(text)
+	local out = {}
+	local s = tostring(text or "")
+	if s == "" then return out end
+	for line in string.gmatch(s .. "\\n", "([^\\n]*)\\n") do
+		table.insert(out, line)
+	end
+	return out
+end
+
+local function split_pipe(line)
+	local out = {}
+	local s = tostring(line or "")
+	for part in string.gmatch(s .. "|", "([^|]*)|") do
+		part = part:gsub("^%s+", ""):gsub("%s+$", "")
+		table.insert(out, part)
+	end
+	return out
+end
+
 local EASE_STYLES = {
 	Linear = Enum.EasingStyle.Linear, Sine = Enum.EasingStyle.Sine, Quad = Enum.EasingStyle.Quad,
 	Cubic = Enum.EasingStyle.Cubic, Quart = Enum.EasingStyle.Quart, Quint = Enum.EasingStyle.Quint,
@@ -1142,6 +1170,676 @@ Builders.colorpicker = function(win, el, parent)
 end
 
 -- ===========================================================================
+-- Extended controls (checkbox, radio, segmented, multi select, tags, stepper …)
+-- ===========================================================================
+
+Builders.checkbox = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local accent = accent_of(win, el)
+	local h = 54
+	local frame = new_row(win, el, parent, h, { transparency = 0.1 })
+	add_pair(win, el, frame, 14, 11, 54, p.label or "Checkbox", p.desc, nil)
+	local box = create("Frame", { Name = "Box", BackgroundColor3 = T.surface, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(22, 22), ZIndex = 4, Parent = frame })
+	create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = box })
+	local boxStroke = create("UIStroke", { Color = T.stroke, Thickness = 1.4, Transparency = 0.05, Parent = box })
+	local tick = create("Frame", { Name = "Tick", BackgroundColor3 = T.accentInk, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(8, 8), Rotation = 45, ZIndex = 5, Visible = false, Parent = box })
+	create("UICorner", { CornerRadius = UDim.new(0, 2), Parent = tick })
+	local checked = p.checked == true
+	if el.bind and el.bind ~= "" and win.Config[el.bind] ~= nil then checked = win.Config[el.bind] == true end
+	local function render(on)
+		if on then
+			box.BackgroundColor3 = accent
+			boxStroke.Color = accent
+			tick.Visible = true
+		else
+			box.BackgroundColor3 = T.surface
+			boxStroke.Color = T.stroke
+			tick.Visible = false
+		end
+	end
+	render(checked)
+	local function set(v, silent)
+		local nv = v == true
+		if nv == checked and silent then return end
+		checked = nv
+		render(checked)
+		if not silent then
+			win:_play(checked and "toggleOn" or "toggleOff")
+			win:_emit(el, checked)
+		end
+	end
+	frame.MouseEnter:Connect(function() tween(frame, 0.15, { BackgroundColor3 = T.elementHover }, "QuadOut") end)
+	frame.MouseLeave:Connect(function() tween(frame, 0.15, { BackgroundColor3 = T.element }, "QuadOut") end)
+	frame.InputBegan:Connect(function(input)
+		if is_click(input) then set(not checked, false) end
+	end)
+	return { frame = frame, height = h, set = set, get = function() return checked end }
+end
+
+Builders.radiogroup = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local accent = accent_of(win, el)
+	local options = type(p.options) == "table" and p.options or {}
+	if #options == 0 then options = { "Option 1" } end
+	local has_label = p.label and p.label ~= ""
+	local inline = p.inline == true
+	local top = has_label and 32 or 12
+	local rows = inline and 1 or #options
+	local h = top + rows * 28 + 8
+	local frame = new_row(win, el, parent, h, { transparency = 0.1 })
+	if has_label then add_pair(win, el, frame, 14, 10, 20, p.label, nil, nil) end
+	local value = tostring(p.default or options[1])
+	if el.bind and el.bind ~= "" and type(win.Config[el.bind]) == "string" and win.Config[el.bind] ~= "" then value = win.Config[el.bind] end
+	local buttons = {}
+	local function paint()
+		for _, b in ipairs(buttons) do
+			local on = b.text == value
+			b.dot.BackgroundColor3 = on and accent or T.surface
+			b.dotInner.Visible = on
+			b.label.TextColor3 = on and T.text or T.muted
+			b.label.Font = font_of(win.FontName, on)
+		end
+	end
+	local function set(v, silent)
+		local sv = tostring(v)
+		local ok = false
+		for _, o in ipairs(options) do if tostring(o) == sv then ok = true break end end
+		if not ok or sv == value then return end
+		value = sv
+		paint()
+		if not silent then win:_play("click"); win:_emit(el, value) end
+	end
+	for i, opt in ipairs(options) do
+		local text = tostring(opt)
+		local btn = create("TextButton", { Name = "Opt" .. tostring(i), Text = "", AutoButtonColor = false, BackgroundColor3 = T.elementHover, BackgroundTransparency = 1, BorderSizePixel = 0, Position = inline and UDim2.new((i - 1) / #options, 0, 0, top) or UDim2.fromOffset(14, top + (i - 1) * 28), Size = inline and UDim2.new(1 / #options, 0, 0, 26) or UDim2.new(1, -28, 0, 26), ZIndex = 4, Parent = frame })
+		local dot = create("Frame", { BackgroundColor3 = T.surface, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 2, 0.5, 0), Size = UDim2.fromOffset(16, 16), ZIndex = 5, Parent = btn })
+		create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = dot })
+		create("UIStroke", { Color = T.stroke, Thickness = 1.4, Transparency = 0.05, Parent = dot })
+		local dotInner = create("Frame", { BackgroundColor3 = accent, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(7, 7), ZIndex = 6, Visible = false, Parent = dot })
+		create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = dotInner })
+		local label = create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(26, 0), Size = UDim2.new(1, -28, 1, 0), Font = font_of(win.FontName), TextSize = 13, TextColor3 = T.muted, Text = text, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5, Parent = btn })
+		btn.MouseEnter:Connect(function() win:_play("hover"); btn.BackgroundTransparency = 0.6 end)
+		btn.MouseLeave:Connect(function() btn.BackgroundTransparency = 1 end)
+		btn.MouseButton1Click:Connect(function() set(text, false) end)
+		table.insert(buttons, { text = text, dot = dot, dotInner = dotInner, label = label })
+	end
+	paint()
+	return { frame = frame, height = h, set = set, get = function() return value end }
+end
+
+Builders.segmented = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local accent = accent_of(win, el)
+	local options = type(p.options) == "table" and p.options or {}
+	if #options == 0 then options = { "Option 1" } end
+	local h = 56
+	local frame = new_row(win, el, parent, h, { transparency = 0.1 })
+	add_pair(win, el, frame, 14, 19, 204, p.label or "Segmented", nil, nil)
+	local seg_w = 180
+	local track = darken(T.element, 0.2)
+	local seg = create("Frame", { Name = "Seg", BackgroundColor3 = track, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(seg_w, 32), ZIndex = 4, Parent = frame })
+	create("UICorner", { CornerRadius = UDim.new(0, math.min(10, T.radius)), Parent = seg })
+	local value = tostring(p.default or options[1])
+	if el.bind and el.bind ~= "" and type(win.Config[el.bind]) == "string" and win.Config[el.bind] ~= "" then value = win.Config[el.bind] end
+	local buttons = {}
+	local function paint()
+		for _, b in ipairs(buttons) do
+			local on = b.text == value
+			b.btn.BackgroundColor3 = on and accent or track
+			b.btn.BackgroundTransparency = on and 0 or 1
+			b.label.TextColor3 = on and T.accentInk or T.muted
+			b.label.Font = font_of(win.FontName, on)
+		end
+	end
+	local function set(v, silent)
+		local sv = tostring(v)
+		local ok = false
+		for _, o in ipairs(options) do if tostring(o) == sv then ok = true break end end
+		if not ok or sv == value then return end
+		value = sv
+		paint()
+		if not silent then win:_play("click"); win:_emit(el, value) end
+	end
+	local bw = math.floor(seg_w / #options)
+	for i, opt in ipairs(options) do
+		local text = tostring(opt)
+		local btn = create("TextButton", { Name = "Opt" .. tostring(i), Text = "", AutoButtonColor = false, BackgroundColor3 = accent, BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset((i - 1) * bw + 2, 2), Size = UDim2.fromOffset(bw - 4, 28), ZIndex = 5, Parent = seg })
+		create("UICorner", { CornerRadius = UDim.new(0, math.min(8, T.radius)), Parent = btn })
+		local label = create("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Font = font_of(win.FontName), TextSize = 11, TextColor3 = T.muted, Text = text, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6, Parent = btn })
+		btn.MouseButton1Click:Connect(function() set(text, false) end)
+		btn.MouseEnter:Connect(function() win:_play("hover") end)
+		table.insert(buttons, { text = text, btn = btn, label = label })
+	end
+	paint()
+	return { frame = frame, height = h, set = set, get = function() return value end }
+end
+
+Builders.multiselect = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local accent = accent_of(win, el)
+	local options = type(p.options) == "table" and p.options or {}
+	if #options == 0 then options = { "Option 1" } end
+	local h = 58
+	local frame = new_row(win, el, parent, h, { transparency = 0.1 })
+	add_pair(win, el, frame, 14, 11, 172, p.label or "Multi select", nil, nil)
+	local box = create("TextButton", { Name = "Box", Text = "", AutoButtonColor = false, BackgroundColor3 = T.surface, BackgroundTransparency = 0.05, BorderSizePixel = 0, Position = UDim2.new(1, -158, 0.5, -16), Size = UDim2.fromOffset(144, 32), ZIndex = 4, Parent = frame })
+	create("UICorner", { CornerRadius = UDim.new(0, math.min(10, T.radius)), Parent = box })
+	local boxStroke = create("UIStroke", { Color = T.stroke, Thickness = 1, Transparency = 0.2, Parent = box })
+	local summary = create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -32, 1, 0), Font = font_of(win.FontName), TextSize = 12, TextColor3 = T.text, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5, Parent = box })
+	local chevron = create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.new(1, -24, 0.5, -8), Size = UDim2.fromOffset(16, 16), Font = font_of(win.FontName, true), TextSize = 12, TextColor3 = T.muted, Text = "v", ZIndex = 5, Parent = box })
+
+	local selected = {}
+	local allowed = {}
+	for _, o in ipairs(options) do allowed[tostring(o)] = true end
+	local function load_defaults(src)
+		selected = {}
+		if type(src) == "table" then
+			for _, v in ipairs(src) do if allowed[tostring(v)] then selected[tostring(v)] = true end end
+		end
+	end
+	if el.bind and el.bind ~= "" and type(win.Config[el.bind]) == "table" then load_defaults(win.Config[el.bind]) else load_defaults(p.default) end
+	local function values()
+		local out = {}
+		for _, o in ipairs(options) do local t = tostring(o); if selected[t] then table.insert(out, t) end end
+		return out
+	end
+	local function refresh()
+		local list = values()
+		if #list == 0 then summary.Text = "None" elseif #list == 1 then summary.Text = list[1] else summary.Text = tostring(#list) .. " selected" end
+		summary.TextColor3 = (#list == 0) and T.muted or T.text
+	end
+	refresh()
+
+	local list, listScroll, searchBox, optButtons
+	local open = false
+	local function close()
+		if not open then return end
+		open = false
+		if list then list.Visible = false end
+		boxStroke.Color = T.stroke
+		boxStroke.Transparency = 0.2
+		chevron.Rotation = 0
+		if win._open_dropdown == close then win._open_dropdown = nil end
+	end
+	local function paint_options()
+		if not optButtons then return end
+		for _, o in ipairs(optButtons) do
+			local on = selected[o.text] == true
+			o.check.BackgroundColor3 = on and accent or T.surface
+			o.checkMark.Visible = on
+			o.label.TextColor3 = on and T.text or T.muted
+		end
+	end
+	local function set(v, silent)
+		if type(v) ~= "table" then return end
+		load_defaults(v)
+		refresh()
+		paint_options()
+		if not silent then win:_play("click"); win:_emit(el, values()) end
+	end
+	local function ensure_list()
+		if list then return end
+		local count = #options
+		local rowH = 28
+		local searchH = (p.search and true or false) and 32 or 0
+		local listH = math.min(206, 10 + searchH + count * rowH)
+		list = create("Frame", { Name = el.id .. "_List", BackgroundColor3 = T.surface, BorderSizePixel = 0, Size = UDim2.fromOffset(144, listH), Visible = false, ZIndex = 60, Parent = parent })
+		create("UICorner", { CornerRadius = UDim.new(0, math.min(10, T.radius)), Parent = list })
+		create("UIStroke", { Color = accent, Thickness = 1, Transparency = 0.35, Parent = list })
+		listScroll = create("ScrollingFrame", { BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(0, 4 + searchH), Size = UDim2.new(1, 0, 1, -(8 + searchH)), CanvasSize = UDim2.new(0, 0, 0, count * rowH), ScrollBarThickness = 2, ScrollBarImageColor3 = T.stroke, ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 61, Parent = list })
+		if p.search then
+			searchBox = create("TextBox", { BackgroundColor3 = T.element, BackgroundTransparency = 0.1, BorderSizePixel = 0, Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 0, 24), Font = font_of(win.FontName), TextSize = 11, TextColor3 = T.text, PlaceholderText = "Search...", PlaceholderColor3 = T.muted, Text = "", ClearTextOnFocus = false, ZIndex = 61, Parent = list })
+		end
+		optButtons = {}
+		for i, opt in ipairs(options) do
+			local text = tostring(opt)
+			local ob = create("TextButton", { Name = "Opt" .. tostring(i), Text = "", AutoButtonColor = false, BackgroundColor3 = T.elementHover, BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(0, (i - 1) * rowH), Size = UDim2.new(1, 0, 0, rowH), ZIndex = 62, Parent = listScroll })
+			local check = create("Frame", { BackgroundColor3 = T.surface, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromOffset(10, rowH / 2), Size = UDim2.fromOffset(15, 15), ZIndex = 63, Parent = ob })
+			create("UICorner", { CornerRadius = UDim.new(0, 4), Parent = check })
+			create("UIStroke", { Color = T.stroke, Thickness = 1.2, Transparency = 0.05, Parent = check })
+			local checkMark = create("Frame", { BackgroundColor3 = T.accentInk, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(6, 6), Rotation = 45, ZIndex = 64, Visible = false, Parent = check })
+			create("UICorner", { CornerRadius = UDim.new(0, 1), Parent = checkMark })
+			local label = create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(34, 0), Size = UDim2.new(1, -40, 1, 0), Font = font_of(win.FontName), TextSize = 12, TextColor3 = T.text, Text = text, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 63, Parent = ob })
+			ob.MouseEnter:Connect(function() win:_play("hover"); ob.BackgroundTransparency = 0.35 end)
+			ob.MouseLeave:Connect(function() ob.BackgroundTransparency = 1 end)
+			ob.MouseButton1Click:Connect(function()
+				selected[text] = (not selected[text]) or nil
+				refresh()
+				paint_options()
+				win:_play("click")
+				win:_emit(el, values())
+			end)
+			table.insert(optButtons, { text = text, button = ob, check = check, checkMark = checkMark, label = label })
+		end
+		if searchBox then
+			searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+				local q = string.lower(searchBox.Text)
+				for _, o in ipairs(optButtons) do o.button.Visible = (q == "" or string.find(string.lower(o.text), q, 1, true) ~= nil) end
+			end)
+		end
+		paint_options()
+	end
+	box.MouseButton1Click:Connect(function()
+		if open then close() return end
+		if win._open_dropdown and win._open_dropdown ~= close then pcall(win._open_dropdown) end
+		ensure_list()
+		local dx = box.AbsolutePosition.X - parent.AbsolutePosition.X
+		local dy = box.AbsolutePosition.Y - parent.AbsolutePosition.Y + 36
+		local visW = parent.Parent and parent.Parent.AbsoluteSize.X or parent.AbsoluteSize.X
+		dx = math.clamp(dx, 4, math.max(4, visW - 148))
+		list.Position = UDim2.fromOffset(dx, dy)
+		list.Visible = true
+		open = true
+		win._open_dropdown = close
+		boxStroke.Color = accent
+		boxStroke.Transparency = 0
+		chevron.Rotation = 180
+		win:_play("click")
+	end)
+	box.MouseEnter:Connect(function() win:_play("hover") end)
+	return { frame = frame, height = h, set = set, get = function() return values() end }
+end
+
+Builders.tags = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local accent = accent_of(win, el)
+	local options = type(p.options) == "table" and p.options or {}
+	if #options == 0 then options = { "Tag" } end
+	local multi = p.multi ~= false
+	local has_label = p.label and p.label ~= ""
+	local h = (has_label and 32 or 12) + 34 + 8
+	local frame = new_row(win, el, parent, h, { transparency = 0.1 })
+	if has_label then add_pair(win, el, frame, 14, 10, 20, p.label, nil, nil) end
+	local strip = create("ScrollingFrame", { Name = "Strip", BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(14, has_label and 34 or 14), Size = UDim2.new(1, -28, 0, 28), CanvasSize = UDim2.new(0, 0, 0, 28), ScrollingDirection = Enum.ScrollingDirection.X, ScrollBarThickness = 0, ClipsDescendants = true, ZIndex = 4, Parent = frame })
+	local selected = {}
+	local allowed = {}
+	for _, o in ipairs(options) do allowed[tostring(o)] = true end
+	local function load_defaults(src)
+		selected = {}
+		if type(src) == "table" then
+			for _, v in ipairs(src) do if allowed[tostring(v)] then selected[tostring(v)] = true end end
+		elseif type(src) == "string" and allowed[src] then
+			selected[src] = true
+		end
+	end
+	if el.bind and el.bind ~= "" and win.Config[el.bind] ~= nil then load_defaults(win.Config[el.bind]) else load_defaults(p.default) end
+	local chips = {}
+	local function getval()
+		if multi then
+			local out = {}
+			for _, o in ipairs(options) do local t = tostring(o); if selected[t] then table.insert(out, t) end end
+			return out
+		end
+		for _, o in ipairs(options) do if selected[tostring(o)] then return tostring(o) end end
+		return ""
+	end
+	local function paint()
+		local x = 0
+		for _, c in ipairs(chips) do
+			local on = selected[c.text] == true
+			c.btn.BackgroundColor3 = on and accent or T.surface
+			c.btn.BackgroundTransparency = on and 0 or 0.15
+			c.label.TextColor3 = on and T.accentInk or T.muted
+			c.btn.Position = UDim2.fromOffset(x, 0)
+			x = x + c.w + 6
+		end
+		strip.CanvasSize = UDim2.new(0, math.max(0, x), 0, 28)
+	end
+	local function set(v, silent)
+		load_defaults(v)
+		paint()
+		if not silent then win:_play("click"); win:_emit(el, getval()) end
+	end
+	for i, opt in ipairs(options) do
+		local text = tostring(opt)
+		local w = 22 + math.floor(#text * 6.8)
+		local btn = create("TextButton", { Name = "Tag" .. tostring(i), Text = "", AutoButtonColor = false, BackgroundColor3 = T.surface, BorderSizePixel = 0, Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(w, 28), ZIndex = 5, Parent = strip })
+		create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = btn })
+		create("UIStroke", { Color = T.stroke, Thickness = 1, Transparency = 0.35, Parent = btn })
+		local label = create("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Font = font_of(win.FontName, true), TextSize = 11, TextColor3 = T.muted, Text = text, ZIndex = 6, Parent = btn })
+		btn.MouseButton1Click:Connect(function()
+			if multi then
+				selected[text] = (not selected[text]) or nil
+			else
+				selected = {}
+				selected[text] = true
+			end
+			paint()
+			win:_play("click")
+			win:_emit(el, getval())
+		end)
+		btn.MouseEnter:Connect(function() win:_play("hover") end)
+		table.insert(chips, { text = text, btn = btn, label = label, w = w })
+	end
+	paint()
+	return { frame = frame, height = h, set = set, get = getval }
+end
+
+Builders.stepper = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local accent = accent_of(win, el)
+	local h = 52
+	local frame = new_row(win, el, parent, h, { transparency = 0.1 })
+	add_pair(win, el, frame, 14, 16, 154, p.label or "Number", nil, nil)
+	local minV = tonumber(p.min) or 0
+	local maxV = tonumber(p.max) or 100
+	if maxV < minV then maxV = minV end
+	local step = tonumber(p.step) or 1
+	if step <= 0 then step = 1 end
+	local suffix = tostring(p.suffix or "")
+	local value = tonumber(p.value) or minV
+	if el.bind and el.bind ~= "" and type(win.Config[el.bind]) == "number" then value = win.Config[el.bind] end
+	local function quant(v)
+		local n = math.clamp(tonumber(v) or minV, minV, maxV)
+		n = minV + math.floor((n - minV) / step + 0.5) * step
+		n = math.clamp(n, minV, maxV)
+		return math.floor(n * 10000 + 0.5) / 10000
+	end
+	value = quant(value)
+	local valueLabel = create("TextLabel", { Name = "Value", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -48, 0.5, 0), Size = UDim2.fromOffset(58, 28), Font = font_of(win.FontName, true), TextSize = 12, TextColor3 = accent, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 4, Parent = frame })
+	local function paint()
+		valueLabel.Text = fmt_number(value) .. suffix
+	end
+	local function mkbutton(name, x, glyph)
+		local b = create("TextButton", { Name = name, Text = "", AutoButtonColor = false, BackgroundColor3 = T.surface, BackgroundTransparency = 0.05, BorderSizePixel = 0, Position = UDim2.new(1, x, 0.5, -14), Size = UDim2.fromOffset(28, 28), ZIndex = 4, Parent = frame })
+		create("UICorner", { CornerRadius = UDim.new(0, math.min(8, T.radius)), Parent = b })
+		create("UIStroke", { Color = T.stroke, Thickness = 1, Transparency = 0.2, Parent = b })
+		create("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Font = font_of(win.FontName, true), TextSize = 17, TextColor3 = T.text, Text = glyph, ZIndex = 5, Parent = b })
+		b.MouseEnter:Connect(function() win:_play("hover"); tween(b, 0.12, { BackgroundColor3 = T.elementHover }, "QuadOut") end)
+		b.MouseLeave:Connect(function() tween(b, 0.12, { BackgroundColor3 = T.surface }, "QuadOut") end)
+		return b
+	end
+	local minus = mkbutton("Minus", -132, "-")
+	local plus = mkbutton("Plus", -42, "+")
+	local function set(v, silent)
+		local q = quant(v)
+		if q == value and silent then return end
+		value = q
+		paint()
+		if not silent then win:_play("click"); win:_emit(el, value) end
+	end
+	minus.MouseButton1Click:Connect(function() set(value - step, false) end)
+	plus.MouseButton1Click:Connect(function() set(value + step, false) end)
+	paint()
+	return { frame = frame, height = h, set = set, get = function() return value end }
+end
+
+Builders.search = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local accent = accent_of(win, el)
+	local h = 52
+	local frame = new_row(win, el, parent, h, { transparency = 0.1 })
+	local box = create("Frame", { Name = "Box", BackgroundColor3 = T.surface, BackgroundTransparency = 0.1, BorderSizePixel = 0, Position = UDim2.fromOffset(10, 10), Size = UDim2.new(1, -20, 0, 32), ZIndex = 4, Parent = frame })
+	create("UICorner", { CornerRadius = UDim.new(0, math.min(10, T.radius)), Parent = box })
+	local boxStroke = create("UIStroke", { Color = T.stroke, Thickness = 1, Transparency = 0.2, Parent = box })
+	local mark = create("Frame", { BackgroundColor3 = accent, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(9, 9), Rotation = 45, ZIndex = 5, Parent = box })
+	create("UICorner", { CornerRadius = UDim.new(0, 3), Parent = mark })
+	local tb = create("TextBox", { BackgroundTransparency = 1, Position = UDim2.fromOffset(27, 0), Size = UDim2.new(1, -37, 1, 0), Font = font_of(win.FontName), TextSize = 12, TextColor3 = T.text, PlaceholderText = tostring(p.placeholder or "Search..."), PlaceholderColor3 = T.muted, Text = "", ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5, Parent = box })
+	local value = tostring(p.default or "")
+	if el.bind and el.bind ~= "" and win.Config[el.bind] ~= nil then value = tostring(win.Config[el.bind]) end
+	tb.Text = value
+	local function set(v, silent)
+		value = tostring(v or "")
+		if tb.Text ~= value then tb.Text = value end
+		if not silent then win:_emit(el, value) end
+	end
+	tb.Focused:Connect(function() tween(boxStroke, 0.15, { Color = accent, Transparency = 0 }, "QuadOut") end)
+	tb.FocusLost:Connect(function()
+		tween(boxStroke, 0.15, { Color = T.stroke, Transparency = 0.2 }, "QuadOut")
+		if tb.Text ~= value then
+			value = tb.Text
+			win:_play("click")
+			win:_emit(el, value)
+		end
+	end)
+	return { frame = frame, height = h, set = set, get = function() return value end }
+end
+
+Builders.rating = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local accent = accent_of(win, el)
+	local maxV = math.max(2, math.floor(tonumber(p.max) or 5))
+	local h = 52
+	local frame = new_row(win, el, parent, h, { transparency = 0.1 })
+	add_pair(win, el, frame, 14, 16, 40 + maxV * 24, p.label or "Rating", nil, nil)
+	local value = math.clamp(math.floor(tonumber(p.default) or 0), 0, maxV)
+	if el.bind and el.bind ~= "" and type(win.Config[el.bind]) == "number" then value = math.clamp(math.floor(win.Config[el.bind]), 0, maxV) end
+	local stars = {}
+	local function paint()
+		for i, st in ipairs(stars) do
+			local on = i <= value
+			st.fill.BackgroundColor3 = on and accent or T.stroke
+			st.fill.BackgroundTransparency = on and 0 or 0.35
+		end
+	end
+	local function set(v, silent)
+		local n = math.clamp(math.floor(tonumber(v) or 0), 0, maxV)
+		if n == value and silent then return end
+		value = n
+		paint()
+		if not silent then win:_play("click"); win:_emit(el, value) end
+	end
+	for i = 1, maxV do
+		local b = create("TextButton", { Name = "Star" .. tostring(i), Text = "", AutoButtonColor = false, BackgroundColor3 = T.elementHover, BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.new(1, -(36 + (maxV - i) * 24), 0.5, -11), Size = UDim2.fromOffset(22, 22), ZIndex = 4, Parent = frame })
+		local fill = create("Frame", { BackgroundColor3 = T.stroke, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(14, 14), Rotation = 45, ZIndex = 5, Parent = b })
+		create("UICorner", { CornerRadius = UDim.new(0, 3), Parent = fill })
+		b.MouseButton1Click:Connect(function() set(i, false) end)
+		b.MouseEnter:Connect(function() win:_play("hover") end)
+		table.insert(stars, { btn = b, fill = fill })
+	end
+	paint()
+	return { frame = frame, height = h, set = set, get = function() return value end }
+end
+
+Builders.spacer = function(win, el, parent)
+	local h = math.max(4, tonumber(el.props.height) or 24)
+	local frame = create("Frame", { Name = el.id, BackgroundTransparency = 1, Size = UDim2.fromOffset(40, h), ZIndex = 3, Parent = parent })
+	return { frame = frame, height = h }
+end
+
+Builders.keyvalue = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local rows = {}
+	for _, line in ipairs(lines_of(p.rows or "")) do
+		if line:match("%S") then table.insert(rows, line) end
+	end
+	if #rows == 0 then rows = { "No data | -" } end
+	local has_title = p.title and p.title ~= ""
+	local h = (has_title and 28 or 0) + #rows * 26 + 16
+	local frame = new_row(win, el, parent, h, { transparency = 0.1 })
+	local y = 10
+	if has_title then
+		create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 16), Font = font_of(win.FontName, true), TextSize = 12, TextColor3 = T.text, Text = tostring(p.title), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4, Parent = frame })
+		y = 32
+	end
+	for i, line in ipairs(rows) do
+		local cells = split_pipe(line)
+		local ry = y + (i - 1) * 26
+		create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(14, ry), Size = UDim2.new(0.55, -14, 0, 24), Font = font_of(win.FontName), TextSize = 12, TextColor3 = T.muted, Text = cells[1] or "", TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4, Parent = frame })
+		create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.new(0.55, 0, 0, ry), Size = UDim2.new(0.45, -14, 0, 24), Font = font_of(win.FontName, true), TextSize = 12, TextColor3 = text_of(win, el), Text = cells[2] or "", TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4, Parent = frame })
+		if i < #rows then
+			create("Frame", { BackgroundColor3 = T.stroke, BackgroundTransparency = 0.68, BorderSizePixel = 0, Position = UDim2.new(0, 14, 0, ry + 25), Size = UDim2.new(1, -28, 0, 1), ZIndex = 4, Parent = frame })
+		end
+	end
+	return { frame = frame, height = h }
+end
+
+Builders.table = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local headers = split_pipe(p.headers or "Column 1 | Column 2")
+	local rows = {}
+	for _, line in ipairs(lines_of(p.rows or "")) do
+		if line:match("%S") then table.insert(rows, split_pipe(line)) end
+	end
+	local cols = math.max(1, #headers)
+	for _, r in ipairs(rows) do if #r > cols then cols = #r end end
+	while #headers < cols do table.insert(headers, "") end
+	local has_title = p.title and p.title ~= ""
+	local striped = p.striped ~= false
+	if #rows == 0 then rows = { {} } end
+	local h = 12 + (has_title and 24 or 0) + 26 + #rows * 26 + 8
+	local frame = new_row(win, el, parent, h, { transparency = 0.1 })
+	local y = 12
+	if has_title then
+		create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(14, y), Size = UDim2.new(1, -28, 0, 18), Font = font_of(win.FontName, true), TextSize = 13, TextColor3 = T.text, Text = tostring(p.title), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4, Parent = frame })
+		y = y + 24
+	end
+	for c = 1, cols do
+		create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.new((c - 1) / cols, 12, 0, y), Size = UDim2.new(1 / cols, -14, 0, 22), Font = font_of(win.FontName, true), TextSize = 10, TextColor3 = T.muted, Text = string.upper(tostring(headers[c] or "")), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4, Parent = frame })
+	end
+	y = y + 26
+	for r, row in ipairs(rows) do
+		local ry = y + (r - 1) * 26
+		if striped and r % 2 == 0 then
+			local bg = create("Frame", { BackgroundColor3 = T.elementHover, BackgroundTransparency = 0.6, BorderSizePixel = 0, Position = UDim2.new(0, 8, 0, ry), Size = UDim2.new(1, -16, 0, 26), ZIndex = 3, Parent = frame })
+			create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = bg })
+		end
+		for c = 1, cols do
+			create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.new((c - 1) / cols, 12, 0, ry), Size = UDim2.new(1 / cols, -14, 0, 26), Font = font_of(win.FontName), TextSize = 12, TextColor3 = (c == 1) and T.text or T.muted, Text = tostring(row[c] or ""), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4, Parent = frame })
+		end
+	end
+	return { frame = frame, height = h }
+end
+
+Builders.codeblock = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local code = tostring(p.code or "")
+	local lines = lines_of(code)
+	if #lines == 0 then lines = { "" } end
+	local shown = math.min(#lines, 16)
+	local h = 44 + shown * 17 + 12
+	local frame = new_row(win, el, parent, h, { transparency = 0.05 })
+	create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -120, 0, 16), Font = font_of("RobotoMono", true), TextSize = 11, TextColor3 = T.muted, Text = tostring(p.title or "code"), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4, Parent = frame })
+	if p.lang and p.lang ~= "" then
+		local pill = create("Frame", { BackgroundColor3 = mix(T.element, T.accent, 0.2), BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, p.copy ~= false and -76 or -12, 0, 8), Size = UDim2.fromOffset(math.max(34, 16 + #tostring(p.lang) * 6), 18), ZIndex = 4, Parent = frame })
+		create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = pill })
+		create("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Font = font_of("RobotoMono", true), TextSize = 9, TextColor3 = accent_of(win, el), Text = string.upper(tostring(p.lang)), ZIndex = 5, Parent = pill })
+	end
+	if p.copy ~= false then
+		local copyBtn = create("TextButton", { Name = "CopyBtn", Text = "Copy", AutoButtonColor = false, BackgroundColor3 = T.element, BackgroundTransparency = 0, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 6), Size = UDim2.fromOffset(56, 22), Font = font_of(win.FontName, true), TextSize = 10, TextColor3 = accent_of(win, el), ZIndex = 5, Parent = frame })
+		create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = copyBtn })
+		create("UIStroke", { Color = T.stroke, Thickness = 1, Transparency = 0.3, Parent = copyBtn })
+		copyBtn.MouseButton1Click:Connect(function()
+			win:_play("click")
+			if setclipboard then pcall(setclipboard, code) end
+			win:Notify({ title = "Copied", text = tostring(p.title or "Code") .. " copied to clipboard.", duration = 2, tone = "success" })
+		end)
+		copyBtn.MouseEnter:Connect(function() win:_play("hover") end)
+	end
+	local start_y = 34
+	for i = 1, shown do
+		local line = lines[i] or ""
+		create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(12, start_y + (i - 1) * 17), Size = UDim2.fromOffset(20, 16), Font = font_of("RobotoMono"), TextSize = 10, TextColor3 = darken(T.muted, 0.2), Text = tostring(i), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 4, Parent = frame })
+		create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(38, start_y + (i - 1) * 17), Size = UDim2.new(1, -50, 0, 16), Font = font_of("RobotoMono"), TextSize = 11, TextColor3 = T.text, Text = line, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4, Parent = frame })
+	end
+	return { frame = frame, height = h }
+end
+
+Builders.console = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local lines = lines_of(tostring(p.lines or ""))
+	if #lines == 0 then lines = { "" } end
+	local bodyH = math.max(50, tonumber(p.height) or 120)
+	local h = bodyH + 44
+	local frame = new_row(win, el, parent, h, { transparency = 0.05 })
+	create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 12), Size = UDim2.new(1, -90, 0, 16), Font = font_of(win.FontName, true), TextSize = 12, TextColor3 = T.text, Text = tostring(p.title or "Console"), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4, Parent = frame })
+	for i = 1, 3 do
+		local dot = create("Frame", { BackgroundColor3 = i == 1 and T.accent or T.stroke, BackgroundTransparency = i == 1 and 0 or 0.2, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -16 - (i - 1) * 12, 0, 20), Size = UDim2.fromOffset(7, 7), ZIndex = 4, Parent = frame })
+		create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = dot })
+	end
+	local body = create("Frame", { Name = "Body", BackgroundColor3 = darken(T.bg, 0.1), BackgroundTransparency = 0.15, BorderSizePixel = 0, Position = UDim2.fromOffset(10, 36), Size = UDim2.new(1, -20, 0, bodyH), ClipsDescendants = true, ZIndex = 4, Parent = frame })
+	create("UICorner", { CornerRadius = UDim.new(0, 8), Parent = body })
+	local scroll = create("ScrollingFrame", { BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), CanvasSize = UDim2.new(0, 0, 0, #lines * 18 + 10), ScrollBarThickness = 2, ScrollBarImageColor3 = T.stroke, ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 5, Parent = body })
+	local tone_map = { ok = T.success, success = T.success, info = T.accent2, warn = T.warning, warning = T.warning, error = T.danger, fail = T.danger }
+	for i, line in ipairs(lines) do
+		local pre, rest = string.match(line, "^%s*(%[%a+%])%s*(.*)$")
+		local color = T.muted
+		local prefixText, bodyText = "", line
+		if pre then
+			prefixText = pre
+			bodyText = rest or ""
+			local tag = string.lower(string.match(pre, "^%[(%a+)%]$") or "")
+			color = tone_map[tag] or T.muted
+		end
+		local y = 6 + (i - 1) * 18
+		local pw = pre and math.max(34, #prefixText * 7 + 6) or 0
+		if pre then
+			create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(10, y), Size = UDim2.fromOffset(pw, 16), Font = font_of("RobotoMono", true), TextSize = 10, TextColor3 = color, Text = prefixText, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 6, Parent = scroll })
+		end
+		create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(10 + pw, y), Size = UDim2.new(1, -(18 + pw), 0, 16), Font = font_of("RobotoMono"), TextSize = 11, TextColor3 = (pre and color or T.text), Text = bodyText, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6, Parent = scroll })
+	end
+	return { frame = frame, height = h }
+end
+
+Builders.spinner = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local tone = tone_of(win, p.tone)
+	local size = math.clamp(tonumber(p.size) or 20, 12, 40)
+	local h = math.max(52, size + 28)
+	local frame = new_row(win, el, parent, h, { transparency = 0.1 })
+	local ring = create("Frame", { Name = "Ring", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.5, 0), Size = UDim2.fromOffset(size, size), ZIndex = 4, Parent = frame })
+	create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = ring })
+	create("UIStroke", { Color = tone, Thickness = 2, Transparency = 0.72, Parent = ring })
+	local dot = create("Frame", { BackgroundColor3 = tone, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 1), Size = UDim2.fromOffset(6, 6), ZIndex = 5, Parent = ring })
+	create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = dot })
+	TweenService:Create(ring, TweenInfo.new(0.9, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 }):Play()
+	create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(28 + size, 0), Size = UDim2.new(1, -(40 + size), 1, 0), Font = font_of(win.FontName, true), TextSize = 13, TextColor3 = T.muted, Text = tostring(p.label or "Loading..."), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4, Parent = frame })
+	return { frame = frame, height = h }
+end
+
+Builders.promo = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local tone = tone_of(win, p.tone)
+	local ink = luminance(tone) > 0.62 and Color3.fromRGB(14, 14, 18) or Color3.fromRGB(255, 255, 255)
+	local h = 118
+	local frame = new_row(win, el, parent, h, { bg = mix(T.element, tone, 0.1), transparency = 0.05, stroke_color = mix(T.stroke, tone, 0.45) })
+	local bar = create("Frame", { BackgroundColor3 = tone, BorderSizePixel = 0, Position = UDim2.fromOffset(0, 10), Size = UDim2.fromOffset(3, h - 20), ZIndex = 4, Parent = frame })
+	create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = bar })
+	local tagText = string.upper(tostring(p.tag or "NEW"))
+	local chip = create("Frame", { BackgroundColor3 = mix(T.element, tone, 0.3), BorderSizePixel = 0, Position = UDim2.fromOffset(16, 12), Size = UDim2.fromOffset(math.max(30, 18 + #tagText * 6.5), 18), ZIndex = 4, Parent = frame })
+	create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = chip })
+	create("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Font = font_of(win.FontName, true), TextSize = 9, TextColor3 = tone, Text = tagText, ZIndex = 5, Parent = chip })
+	create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 34), Size = UDim2.new(1, -32, 0, 18), Font = font_of(win.FontName, true), TextSize = 14, TextColor3 = T.text, Text = tostring(p.title or "Promo"), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4, Parent = frame })
+	create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 53), Size = UDim2.new(1, -32, 0, 28), Font = font_of(win.FontName), TextSize = 11, TextColor3 = T.muted, Text = tostring(p.text or ""), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 4, Parent = frame })
+	local btnText = tostring(p.button or "Open")
+	local btn = create("TextButton", { Name = "PromoBtn", Text = btnText, AutoButtonColor = false, BackgroundColor3 = tone, BorderSizePixel = 0, Position = UDim2.fromOffset(16, h - 38), Size = UDim2.fromOffset(math.min(230, math.max(84, 34 + #btnText * 6.4)), 26), Font = font_of(win.FontName, true), TextSize = 11, TextColor3 = ink, ZIndex = 4, Parent = frame })
+	create("UICorner", { CornerRadius = UDim.new(0, math.min(8, T.radius)), Parent = btn })
+	btn.MouseEnter:Connect(function() win:_play("hover"); tween(btn, 0.12, { BackgroundColor3 = lighten(tone, 0.15) }, "QuadOut") end)
+	btn.MouseLeave:Connect(function() tween(btn, 0.12, { BackgroundColor3 = tone }, "QuadOut") end)
+	btn.MouseButton1Click:Connect(function() win:_play("click"); win:_fire(el.id, "Click") end)
+	return { frame = frame, height = h }
+end
+
+Builders.chart = function(win, el, parent)
+	local T, p = win.Theme, el.props
+	local tone = tone_of(win, p.tone)
+	local tone2 = (p.tone or "accent") == "accent" and T.accent2 or lighten(tone, 0.25)
+	local values = {}
+	for token in string.gmatch(tostring(p.values or ""), "[^,]+") do
+		local n = tonumber((token:gsub("%s", "")))
+		table.insert(values, n or 0)
+	end
+	if #values == 0 then values = { 0 } end
+	local maxV = 0
+	for _, v in ipairs(values) do if v > maxV then maxV = v end end
+	if maxV <= 0 then maxV = 1 end
+	local area = math.clamp(tonumber(p.height) or 82, 40, 200)
+	local h = area + 46
+	local frame = new_row(win, el, parent, h, { transparency = 0.1 })
+	add_pair(win, el, frame, 14, 11, 100, p.label or "Chart", nil, nil)
+	create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.new(1, -100, 0, 11), Size = UDim2.fromOffset(86, 16), Font = font_of("RobotoMono", true), TextSize = 10, TextColor3 = T.muted, Text = "max " .. fmt_number(maxV) .. tostring(p.suffix or ""), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 4, Parent = frame })
+	local area_frame = create("Frame", { Name = "Bars", BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 36), Size = UDim2.new(1, -28, 0, area), ZIndex = 4, Parent = frame })
+	local n = #values
+	for i, v in ipairs(values) do
+		local frac = math.clamp(v / maxV, 0.02, 1)
+		local bar = create("Frame", { BackgroundColor3 = tone, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new((i - 1) / n, 0, 1, 0), Size = UDim2.new(1 / n, -6, frac, 0), ZIndex = 5, Parent = area_frame })
+		create("UICorner", { CornerRadius = UDim.new(0, 4), Parent = bar })
+		create("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, tone2), ColorSequenceKeypoint.new(1, tone) }), Rotation = 90, Parent = bar })
+	end
+	return { frame = frame, height = h }
+end
+
+-- ===========================================================================
 -- Window assembly
 -- ===========================================================================
 
@@ -1759,6 +2457,7 @@ function Vanta:Create(spec)
 		elseif v.type == "key" then def = key_value(def)
 		elseif v.type == "number" then def = tonumber(def) or 0
 		elseif v.type == "bool" then def = def == true
+		elseif v.type == "list" then def = (type(def) == "table") and def or {}
 		elseif v.type == "string" then def = tostring(def or "") end
 		win.Config[v.name] = def
 	end

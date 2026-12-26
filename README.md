@@ -4,32 +4,71 @@ A browser-based studio for building **Roblox user interfaces** — the menu laye
 
 **UI only.** Vanta designs and exports interface code — windows, tabs, controls, animations, sounds, notifications and config state. It does not generate game logic: `main.lua` ships with an empty handler stub per control, and what those handlers do is up to the script developer.
 
-Everything runs in the browser. No accounts, no server, no build step — it is a static site ready for GitHub Pages. The studio, the runtime and the exported bundle contain interface code only.
+Everything runs in the browser. No accounts, no server, no build step — it is a static site ready for GitHub Pages.
 
 ![Vanta Studio designer](assets/screenshot-designer.png)
 
 ## What it does
 
-- **18 components** across Layout, Controls, Inputs and Display: section, divider, label, paragraph, callout, badge, image, stat card, **live Roblox profile card**, progress bar, button, toggle, slider, dropdown, keybind, text input, textarea, HSV color picker.
-- **Deep inspector** — per-element content fields, variable binding, 14 style overrides (background, accent, text colour, border, radius, padding, font size/weight, icon, opacity, glow, alignment, full/half width), animation list.
+### Canvas & editing
+- **34 components** across Layout, Controls, Inputs and Display — see the list below.
+- **Select & move like a design tool**: click to select, **Shift-click** to add or remove from a multi-selection, hold **MB1 on empty canvas and drag** to draw a **selection box**, **drag** any selected element to move it (the whole selection travels together), **Delete** removes the selection, arrow keys nudge it, **double-click** jumps straight to the element's first setting.
+- **Scroll wheel zooms** toward your cursor; **Space + drag** or middle-mouse drag pans; Ctrl/Cmd+0 fits, Ctrl/Cmd+1 is 100%.
+- **Right-click context menu** on elements (edit, duplicate, copy, paste, move, set width, move to tab, delete) and on empty canvas (add component, select all, paste, window settings, theme, preview, tour).
+- **Multi-selection inspector** with bulk actions: duplicate, delete, move, full/half width, bind to a variable, move to another tab.
+- **Copy / paste / duplicate** (Ctrl/Cmd+C, V, D), undo/redo history, autosave to localStorage, project JSON import/export, searchable palette with group filters, structure tree, and a **Component browser** (card grid with descriptions, property counts, search and filters).
+- **Guided tour**: a 10-step spotlight walkthrough launches on first visit and can be replayed from **Help → Guided tour**.
+
+### Components (34)
+| Group | Components |
+| --- | --- |
+| **Layout** | section, divider, label, paragraph, callout, spacer |
+| **Controls** | button, toggle, checkbox, slider, dropdown, multi select, radio group, segmented control, tag select, keybind |
+| **Inputs** | text input, textarea, search bar, number stepper, star rating, color picker |
+| **Display** | badge, image, stat card, **live Roblox profile card**, progress bar, key-value rows, table, code block, console log, loading spinner, promo card, bar chart |
+
+Every element exposes content fields, variable binding, up to 14 style overrides (background, accent, text colour, border, radius, padding, font size/weight, icon, opacity, glow, alignment, full/half width) and animations. Half-width elements pair up two per row. Profile cards and the top-bar chip render the Roblox user (avatar via `GetUserThumbnailAsync`, display name, `@username`, status dot, optional user ID and badge chips); point a profile card at any `userId`.
+
+### Look & feel
 - **45 theme presets** with original visual languages inspired by the libraries above (Compkiller, Fluent, Gamesense, Luna, Neverlose, Obsidian, Tokyo, Informant, Abyss, Akiri, Atlas, Bracket, Center, Cerberus, Criminality, Discord, Elerium, Engo, Finity, Flux, GameSneeze, Hydra, Jan, Ligma, Linoria, Luminosity, Mercury, Octernal, Orion, PPHud, Pepsi, Rayfield, Shadow, Splix, Vanis, Venus, Void, Yun, XSX, … plus Hologram, Synthwave, Carbon, Prism, Midnight Ember, Aurora Glass), each with colour tokens, radius, glow, gradient angle and 10 font choices. Every token is editable.
 - **Window controls** — title, subtitle, footer, width/height, sidebar width, outer glow, gradient angle, background image, profile chip, search box, minimize/close buttons, accent line and the show/hide toggle key.
-- **Profile cards and the top-bar chip** render the Roblox user (avatar via `GetUserThumbnailAsync`, display name, `@username`, status dot, optional user ID and badge chips). Point a Profile Card at any `userId`.
-- **Variables** — boolean, number, string, Color3, KeyCode. Bind any control to a variable; the exported runtime seeds controls from `Win.Config` and writes every change back.
-- **Animation studio** — one-click presets (Fade In, Slide Up, Slide In From Left, Pop In, Glow Up, Hover Lift, Click Press, Pulse Loop, Float Loop, Glow Pulse Loop, Sweep Loop, Slow Spin Loop) that are real editable keyframes. Advanced timeline: tracks for opacity, offset X/Y, scale, rotation and glow; click a lane to add keyframes, drag diamonds to retime, per-key easing, scrub, play/stop, triggers `open` / `hover` / `click` / `loop`. Works on elements, tabs (page open/loop) and the window itself.
 - **Sounds** — nine configurable slots (hover, click, toggle on/off, window open/close, notification, error, success) with a built-in Roblox asset library, custom asset ID input, and a browser-synthesised preview so you can audition timing without Roblox.
-- **Interactive preview** — the canvas becomes the real UI: toggles flip, sliders drag, dropdowns open, keybinds capture your next key, colour swatches open your OS picker, buttons fire click animations, tabs replay open animations, search filters elements. A live-variables HUD under the window shows bound values changing.
-- **Full editor ergonomics** — undo/redo history, autosave to localStorage, project JSON import/export, searchable palette, draggable components and canvas drag-reorder, structure tree, zoom/fit, keyboard shortcuts, in-app field guide.
-- **Export ZIP** (`<repo>.zip`):
-  ```
-  README.md          hosting on GitHub raw / jsDelivr / GitHub Pages, executor usage, API reference, element table, troubleshooting
-  index.html         landing page with the one-line loader and raw links — Pages ready
-  main.lua           loader + a Win:On(...) handler stub for every interactive element
-  standalone.lua     single-file build: runtime + spec in one script
-  lib/VantaUI.lua    the runtime library (whole GUI engine, ~1,800 lines of Luau)
-  lib/UI.lua         your design converted to a declarative Luau spec
-  project.json       re-importable Vanta Studio project (ids stay stable)
-  ```
+
+### Variables
+- Types: `bool`, `number`, `string`, `Color3`, `KeyCode` and `list` (tables, for Multi Select and Tag Select). Bind any control to a variable; the exported runtime seeds controls from `Win.Config` and writes every change back.
+
+### Animation studio
+- **Easy**: one-click presets (Fade In, Slide Up, Slide In From Left, Pop In, Glow Up, Hover Lift, Click Press, Pulse Loop, Float Loop, Glow Pulse Loop, Sweep Loop, Slow Spin Loop) that are real editable keyframes.
+- **Advanced**: timeline tracks for opacity, offset X/Y, scale, rotation and glow; click a lane to add keyframes, drag diamonds to retime, per-key easing, scrub, play/stop, triggers `open` / `hover` / `click` / `loop`. Works on elements, tabs (page open/loop) and the window itself.
+
+### Interactive preview
+- The canvas becomes the real UI: toggles and checkboxes flip, sliders drag, dropdowns and multi-selects open, radio and segmented options switch, tags toggle, steppers step, star ratings rate, keybinds capture your next key, colour swatches open your OS picker, search fields accept text, buttons fire click animations, tabs replay open animations and the window search filters elements. A live-variables HUD under the window shows bound values changing.
+
+### Menu bar (Project · Edit · View · UI · Help)
+- **Project** — New UI project (blank canvas to drag components onto), New from example, Open/Save project, Export ZIP, Download standalone.lua, Project & hosting settings, View VantaUI runtime.
+- **Edit** — undo, redo, copy, paste, duplicate, delete, select all, deselect, move up/down, clear page.
+- **View** — zoom in/out/fit/100%, interactive preview, timeline drawer, toggle the side rails.
+- **UI** — component browser, add tab, window settings, theme, sounds, variables, quick-add components.
+- **Help** — guided tour, keyboard & mouse shortcuts (`?`), field guide, generated README, about.
+
+### Export ZIP (`<repo>.zip`)
+```
+README.md          hosting on GitHub raw / jsDelivr / GitHub Pages, executor usage, API reference, element table, troubleshooting
+index.html         landing page with the one-line loader and raw links — Pages ready
+main.lua           loader + a Win:On(...) handler stub for every interactive element
+standalone.lua     single-file build: runtime + spec in one script
+lib/VantaUI.lua    the runtime library (whole GUI engine, ~2,500 lines of Luau, 34 element builders)
+lib/UI.lua         your design converted to a declarative Luau spec
+project.json       re-importable Vanta Studio project (ids stay stable)
+```
+
+![Interactive preview](assets/screenshot-preview.png)
+
+## Guided tour
+
+![Guided tour](assets/screenshot-tour.png)
+
+Ten spotlight steps cover the palette, canvas gestures (selection box, drag-move, wheel zoom, pan), inspector, live preview, keyframe timeline, themes, variables, the menu bar and export. Navigate with the buttons, ← / → / Enter, or leave with Esc. First-run is automatic; replay via the **Tour** button or **Help → Guided tour**.
 
 ## Run it locally
 
@@ -69,22 +108,43 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/USER/REPO/BRANCH/main
 
 The generated `README.md` covers the full API (`Win:On`, `Win:Config`, `Win:SetVar`, `Win:Notify`, `Win:SelectTab`, `Win:SetValue`, `Win:Destroy`, …), hosting with jsDelivr or Pages, theming, animation format, sound slots, images and troubleshooting.
 
+## Keyboard & mouse shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| Select element / add to selection | Click / Shift + click |
+| Selection box | Hold MB1 + drag on empty canvas |
+| Move element or selection | Drag selected element, or ← / → |
+| Delete selection | Delete / Backspace |
+| Quick-edit an element | Double-click |
+| Context menu | Right-click element or canvas |
+| Zoom toward cursor | Scroll wheel |
+| Pan | Space + drag, or middle-mouse drag |
+| Zoom to fit / 100% | Ctrl/Cmd + 0 / Ctrl/Cmd + 1 |
+| Undo / redo | Ctrl/Cmd + Z / Shift + Ctrl/Cmd + Z |
+| Copy / paste / duplicate | Ctrl/Cmd + C / V / D |
+| Select all on page / deselect | Ctrl/Cmd + A / Esc |
+| Save project / open project / export ZIP | Ctrl/Cmd + S / O / E |
+| Shortcut sheet | ? |
+
 ## Project layout
 
 ```
-index.html            app shell (top bar, rails, canvas, timeline, modals)
-css/style.css         studio chrome + the live UI preview styles
-js/app.js             palette, structure tree, tabs, zoom, preview toggle, modals, export, shortcuts
-js/state.js           project model, history (undo/redo), localStorage, CRUD helpers
-js/components.js      component registry: defaults, inspector schema, style schema
-js/canvas.js          canvas renderer (edit + preview) and canvas event handling
-js/inspector.js       schema-driven property panels (Window / Theme / Sounds / Variables / Project, elements, tabs)
+index.html            app shell (top bar, menu bar, rails, canvas, timeline, modals)
+css/style.css         studio chrome, canvas components, tour, menus, live UI preview styles
+js/app.js             palette, structure tree, tabs, zoom/pan, commands, context menu, modals, shortcuts
+js/menubar.js         desktop-style menu bar (Project / Edit / View / UI / Help)
+js/tour.js            spotlight guided tour
+js/state.js           project model, history (undo/redo), multi-selection & clipboard, localStorage, CRUD
+js/components.js      component registry: 34 definitions, defaults, inspector schema, style schema
+js/canvas.js          canvas renderer (edit + preview), marquee selection, drag & drop, preview interactions
+js/inspector.js       schema-driven panels: element / multi-selection / tab / Window (Theme, Sounds, Variables, Project)
 js/timeline.js        keyframe editor drawer and preview playback
 js/anim.js            easing, value sampling, DOM animation playback, reversals
 js/sfx.js             WebAudio synthetic slot previews
 js/icons.js           inline stroke icon set
 js/presets.js         themes, fonts, easings, animation presets, sound library, variable types
-js/runtime-lua.js     VantaUI.lua runtime source (string shipped into exports)
+js/runtime-lua.js     VantaUI.lua runtime source (string shipped into exports, 34 builders)
 js/luagen.js          spec serializer, main.lua / README / landing page / standalone generators, export bundle
 js/zip.js             zero-dependency ZIP writer (STORE + CRC32)
 js/toast.js           studio notifications
@@ -103,7 +163,9 @@ LUAU=/path/to/luau node scripts/test-luau-smoke.mjs
                                      # checks variable bindings and the runtime API
 ```
 
-Both suites pass: the ZIP verifies clean, every generated Lua chunk compiles, and the runtime smoke test builds the full example interface plus one of every component type while exercising buttons, toggles, sliders, dropdowns, colour pickers, text inputs, keybinds, notifications and window controls.
+Both suites pass: the ZIP verifies clean, every generated Lua chunk compiles, and the runtime smoke test builds the full example interface plus one of every one of the 34 component types — exercising 17 bound controls including checkbox, radio group, segmented control, multi select, tag select, stepper, star rating, search, promo buttons and code-block copy, alongside buttons, toggles, sliders, dropdowns, colour pickers, text inputs, keybinds, notifications and window controls.
+
+Browser flows (headless Chrome) cover: adding all 34 components via palette and component browser, wheel zoom, Space-drag pan, marquee selection, Shift-click multi-select, drag-move of selections, context menu, double-click quick edit, copy/paste/duplicate, timeline preset + keyframe editing, interactive preview of every new control with bound variables, menus, export ZIP download, JSON round trip, autosave reload and the full guided tour.
 
 ## Notes
 
@@ -112,7 +174,7 @@ Both suites pass: the ZIP verifies clean, every generated Lua chunk compiles, an
 - **Sound IDs**: the library ships with a few commonly used public UI asset IDs; Roblox audio can be moderated or region-locked, so every slot accepts any asset ID, and the designer preview is synthesised locally.
 - **Preset names** like Compkiller, Fluent, Gamesense, Luna, Neverlose, Obsidian or Rayfield are style references so developers recognise the feel. All themes, code and the runtime are original and unaffiliated with those projects.
 - **Roblox avatar images** in the designer are placeholders (VantaDev / `@local_player`); the exported runtime shows the actual local player.
-- **Autosave** keeps the project in this browser. Use **Save .json** for a portable backup or to move machines.
+- **Autosave** keeps the project in this browser. Use **Project → Save project** for a portable backup or to move machines.
 
 ## License
 

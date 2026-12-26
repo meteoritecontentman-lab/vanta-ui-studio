@@ -152,7 +152,9 @@ export const state = {
   ui: {
     zoom: 1, preview: false, timelineOpen: true, railTab: 'elements',
     animId: null, keySel: null, playhead: 0, playing: false,
-    themeFocus: false, paletteSearch: '', leftCollapsed: false, rightCollapsed: false,
+    themeFocus: false, paletteSearch: '', paletteGroup: 'all', leftCollapsed: false, rightCollapsed: false,
+    multi: [], clipboard: null, previewVals: {}, liveVars: {}, previewTabId: null, listeningEl: null,
+    inspTab: 'window', dragging: null, dropTarget: null,
   },
   history: { undo: [], redo: [], lastKey: '', lastTime: 0 },
 };
@@ -222,6 +224,13 @@ export function ensureSelection() {
   } else if (sel && sel.startsWith('tab:')) {
     if (!p.tabs.find((t) => t.id === sel.slice(4))) state.selectedId = 'window';
   }
+  const tab = activeTab();
+  const valid = new Set((tab?.elements || []).map((e) => e.id));
+  state.ui.multi = (state.ui.multi || []).filter((id) => valid.has(id));
+  if (state.selectedId.startsWith('el:')) {
+    const primary = state.selectedId.slice(3);
+    if (valid.has(primary) && !state.ui.multi.includes(primary)) state.ui.multi = [primary, ...state.ui.multi];
+  }
 }
 
 export function saveLocal() {
@@ -244,7 +253,12 @@ export function migrate(data) {
   out.window = { ...makeWindow(), ...(data.window || {}) };
   out.sounds = { enabled: true, volume: 0.5, ...(data.sounds || {}), map: { ...defaultSounds().map, ...((data.sounds || {}).map || {}) } };
   out.theme = { ...makeTheme('aurora'), ...(data.theme || {}) };
-  out.variables = Array.isArray(data.variables) ? data.variables : [];
+  out.variables = Array.isArray(data.variables) ? data.variables.map((v) => {
+    if (v.type === 'list' && !Array.isArray(v.default)) {
+      return { ...v, default: String(v.default ?? '').split(',').map((s) => s.trim()).filter(Boolean) };
+    }
+    return v;
+  }) : [];
   out.tabs = Array.isArray(data.tabs) ? data.tabs.map((t) => ({ anims: [], ...t, elements: (t.elements || []).map((el) => ({ anims: [], bind: null, ...el, props: { ...(COMPONENTS[el.type]?.defaults || {}), ...(el.props || {}) }, style: { ...defaultStyle(), ...(el.style || {}) } })) })) : base.tabs;
   if (!out.tabs.length) out.tabs = base.tabs.slice(0, 1);
   return out;
@@ -255,6 +269,8 @@ export function initState() {
   state.project = saved || sampleProject();
   state.activeTabId = state.project.tabs[0].id;
   state.selectedId = 'window';
+  state.ui.multi = [];
+  state.ui.clipboard = null;
   state.history = { undo: [], redo: [], lastKey: '', lastTime: 0 };
 }
 
@@ -264,6 +280,7 @@ export function replaceProject(data, label = 'import') {
   pushUndo(before, label);
   state.activeTabId = state.project.tabs[0]?.id || null;
   state.selectedId = 'window';
+  state.ui.multi = [];
   state.ui.animId = null; state.ui.keySel = null;
   saveLocal();
   emit('canvas', 'structure', 'inspector', 'timeline', 'history');
@@ -298,16 +315,237 @@ export function selectedNode() {
 }
 
 export function select(id) {
-  if (state.selectedId === id) return;
+  const nextMulti = id.startsWith('el:') ? [id.slice(3)] : [];
+  const same = state.selectedId === id && state.ui.multi.length === nextMulti.length && state.ui.multi.every((x, i) => x === nextMulti[i]);
+  if (same) return;
   state.selectedId = id;
+  state.ui.multi = nextMulti;
   state.ui.animId = null; state.ui.keySel = null; state.ui.playhead = 0;
   emit('inspector', 'structure', 'canvas', 'timeline');
+}
+
+/** Select several elements on the active tab (marquee, Select all, paste…). */
+export function selectMany(ids, primaryId = null) {
+  const tab = activeTab();
+  if (!tab) return;
+  const valid = new Set(tab.elements.map((e) => e.id));
+  const list = [...new Set(ids)].filter((id) => valid.has(id));
+  if (!list.length) { select('window'); return; }
+  const primary = primaryId && list.includes(primaryId) ? primaryId : list[0];
+  state.selectedId = 'el:' + primary;
+  state.ui.multi = list;
+  state.ui.animId = null; state.ui.keySel = null; state.ui.playhead = 0;
+  emit('inspector', 'structure', 'canvas', 'timeline');
+}
+
+/** Shift-click behaviour: add or remove one element from the current selection. */
+export function toggleInSelection(id) {
+  const hit = findElement(id);
+  if (!hit) return;
+  if (hit.tab.id !== state.activeTabId) { setActiveTab(hit.tab.id); select('el:' + id); return; }
+  if (!state.selectedId.startsWith('el:')) { select('el:' + id); return; }
+  const multi = state.ui.multi.length ? [...state.ui.multi] : [state.selectedId.slice(3)];
+  const idx = multi.indexOf(id);
+  if (idx >= 0) {
+    multi.splice(idx, 1);
+    if (!multi.length) { select('window'); return; }
+    const primary = state.selectedId === 'el:' + id ? multi[multi.length - 1] : state.selectedId.slice(3);
+    state.ui.multi = multi;
+    state.selectedId = 'el:' + primary;
+    state.ui.animId = null; state.ui.keySel = null;
+    emit('inspector', 'structure', 'canvas', 'timeline');
+  } else {
+    state.ui.multi = [...multi, id];
+    state.selectedId = 'el:' + id;
+    state.ui.animId = null; state.ui.keySel = null; state.ui.playhead = 0;
+    emit('inspector', 'structure', 'canvas', 'timeline');
+  }
+}
+
+export function isMultiSelected() {
+  return state.selectedId.startsWith('el:') && (state.ui.multi || []).length > 1;
+}
+
+export function selectedElements() {
+  const tab = activeTab();
+  if (!tab || !state.selectedId.startsWith('el:')) return [];
+  const set = new Set(state.ui.multi && state.ui.multi.length ? state.ui.multi : [state.selectedId.slice(3)]);
+  return tab.elements.filter((e) => set.has(e.id));
+}
+
+export function selectAllInTab() {
+  const tab = activeTab();
+  if (!tab || !tab.elements.length) return 0;
+  selectMany(tab.elements.map((e) => e.id));
+  return tab.elements.length;
+}
+
+export function deselect() {
+  if (state.selectedId === 'window' && !(state.ui.multi || []).length) return;
+  select('window');
 }
 
 export function setActiveTab(id) {
   if (state.activeTabId === id) return;
   state.activeTabId = id;
+  state.ui.multi = [];
   emit('canvas', 'structure');
+}
+
+// ---------------------------------------------------------------------------
+// Multi-selection operations (toolbar, Edit menu, context menu, shortcuts)
+// ---------------------------------------------------------------------------
+
+function freshCopy(el) {
+  const copy = clone(el);
+  copy.id = uid('el');
+  copy.anims = (copy.anims || []).map((a) => ({ ...clone(a), id: uid('anim') }));
+  return copy;
+}
+
+export function deleteSelected() {
+  const els = selectedElements();
+  if (!els.length) return 0;
+  const tab = activeTab();
+  const ids = new Set(els.map((e) => e.id));
+  commit(els.length > 1 ? `Delete ${els.length} elements` : 'Delete element', (p) => {
+    const t = p.tabs.find((x) => x.id === tab.id);
+    t.elements = t.elements.filter((e) => !ids.has(e.id));
+  });
+  select('window');
+  return els.length;
+}
+
+export function duplicateSelected() {
+  const els = selectedElements();
+  if (!els.length) return 0;
+  const tab = activeTab();
+  const copies = els.map(freshCopy);
+  commit(els.length > 1 ? `Duplicate ${els.length} elements` : 'Duplicate element', (p) => {
+    const t = p.tabs.find((x) => x.id === tab.id);
+    // insert each copy right after its source
+    for (let i = copies.length - 1; i >= 0; i--) {
+      const srcIdx = t.elements.findIndex((e) => e.id === els[i].id);
+      t.elements.splice(srcIdx + 1, 0, copies[i]);
+    }
+  });
+  selectMany(copies.map((c) => c.id));
+  return copies.length;
+}
+
+export function copySelected() {
+  const els = selectedElements();
+  if (!els.length) return 0;
+  state.ui.clipboard = els.map((e) => clone(e));
+  emit('structure');
+  return els.length;
+}
+
+export function pasteClipboard() {
+  const clip = state.ui.clipboard;
+  if (!clip || !clip.length) return 0;
+  const tab = activeTab();
+  const copies = clip.map(freshCopy);
+  commit(copies.length > 1 ? `Paste ${copies.length} elements` : 'Paste element', (p) => {
+    const t = p.tabs.find((x) => x.id === tab.id);
+    t.elements.push(...copies);
+  });
+  selectMany(copies.map((c) => c.id));
+  return copies.length;
+}
+
+export function moveSelection(dir) {
+  const tab = activeTab();
+  if (!tab || !state.selectedId.startsWith('el:')) return false;
+  const set = new Set(state.ui.multi.length ? state.ui.multi : [state.selectedId.slice(3)]);
+  const arr = tab.elements;
+  let moved = false;
+  if (dir < 0) {
+    for (let i = 0; i < arr.length; i++) {
+      if (set.has(arr[i].id) && i > 0 && !set.has(arr[i - 1].id)) {
+        [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
+        moved = true;
+      }
+    }
+  } else {
+    for (let i = arr.length - 1; i >= 0; i--) {
+      if (set.has(arr[i].id) && i < arr.length - 1 && !set.has(arr[i + 1].id)) {
+        [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
+        moved = true;
+      }
+    }
+  }
+  if (moved) {
+    commit(dir < 0 ? 'Move up' : 'Move down', () => {});
+    emit('inspector');
+  }
+  return moved;
+}
+
+export function setSelectionSpan(span) {
+  const els = selectedElements();
+  if (!els.length) return;
+  commit(`Set width ${span}`, (p) => {
+    for (const t of p.tabs) for (const e of t.elements) {
+      if (els.some((x) => x.id === e.id)) e.style.span = span === 'half' ? 'half' : 'full';
+    }
+  });
+  emit('inspector');
+}
+
+export function bindSelection(name) {
+  const els = selectedElements();
+  if (!els.length) return;
+  const ids = new Set(els.map((e) => e.id));
+  commit('Bind variable', (p) => {
+    for (const t of p.tabs) for (const e of t.elements) if (ids.has(e.id)) e.bind = name || null;
+  });
+  emit('inspector');
+}
+
+export function moveSelectionToTab(tabId, scope) {
+  const els = selectedElements();
+  if (!els.length) return;
+  const target = state.project.tabs.find((t) => t.id === tabId);
+  if (!target || tabId === state.activeTabId) return;
+  const ids = new Set(els.map((e) => e.id));
+  commit(`Move to ${target.name}`, (p) => {
+    const from = p.tabs.find((t) => t.id === state.activeTabId);
+    const to = p.tabs.find((t) => t.id === tabId);
+    const moving = from.elements.filter((e) => ids.has(e.id));
+    from.elements = from.elements.filter((e) => !ids.has(e.id));
+    to.elements.push(...moving);
+  });
+  state.activeTabId = target.id;
+  selectMany(els.map((e) => e.id));
+  emit('canvas', 'structure');
+}
+
+export function clearActiveTab() {
+  const tab = activeTab();
+  if (!tab || !tab.elements.length) return 0;
+  const n = tab.elements.length;
+  commit('Clear page', (p) => { p.tabs.find((x) => x.id === tab.id).elements = []; });
+  select('window');
+  return n;
+}
+
+/** Reorder a dragged group. toIndex is the insertion point in the pre-move array. */
+export function reorderGroup(ids, toIndex) {
+  const tab = activeTab();
+  if (!tab) return;
+  const set = new Set(ids);
+  const arr = tab.elements;
+  if (!arr.some((e) => set.has(e.id))) return;
+  const moving = arr.filter((e) => set.has(e.id));
+  let insertAt = 0;
+  for (let i = 0; i < Math.min(toIndex, arr.length); i++) if (!set.has(arr[i].id)) insertAt++;
+  const remaining = arr.filter((e) => !set.has(e.id));
+  remaining.splice(insertAt, 0, ...moving);
+  if (remaining.every((e, i) => e.id === arr[i].id)) return;
+  commit(ids.length > 1 ? `Reorder ${ids.length} elements` : 'Reorder element', (p) => {
+    p.tabs.find((x) => x.id === tab.id).elements = remaining;
+  });
 }
 
 // ---------------------------------------------------------------------------
