@@ -67,6 +67,7 @@ function menus() {
     },
     {
       id: 'ui', label: 'UI', items: [
+        { label: 'Agent panel — connect AI / MCP…', icon: 'cpu', cmd: 'toggle-agent' },
         { label: 'Component browser…', icon: 'grid', cmd: 'open-components' },
         { label: 'Add tab', icon: 'plus', cmd: 'add-tab' },
         { sep: true },

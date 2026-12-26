@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "vanta": {
+      "command": "node",
+      "args": ["mcp/vanta-mcp.mjs"]
+    }
+  }
+}

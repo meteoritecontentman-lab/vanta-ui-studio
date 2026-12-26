@@ -31,6 +31,14 @@ The studio itself is drawn as a **workshop**, not a landing page: warm ink surfa
 
 Every element exposes content fields, variable binding, up to 14 style overrides (background, accent, text colour, border, radius, padding, font size/weight, icon, opacity, glow, alignment, full/half width) and animations. Half-width elements pair up two per row. Profile cards and the top-bar chip render the Roblox user (avatar via `GetUserThumbnailAsync`, display name, `@username`, status dot, optional user ID and badge chips); point a profile card at any `userId`.
 
+### Agent — connect Claude, MCP clients, or use the built-in copilot
+![Agent panel — MCP activity feed](assets/screenshot-agent.png)
+- **AI button in the title bar** opens the Agent panel with three tabs: **Activity** (a live feed of every tool call — name, args, duration, result — click an entry to select what it touched), **Connect** (MCP bridge + copilot keys) and **Chat**.
+- **MCP bridge for real AI clients**: run `node mcp/vanta-mcp.mjs` from this repo and register it with Claude Desktop, Claude Code, Cursor, Windsurf or any MCP client. The bridge speaks MCP over stdio to the client and relays each tool call to the open studio page over `ws://127.0.0.1:4877` (auto-links, no click needed). The repo ships a `.mcp.json` for Claude Code, and the bridge prints ready-to-paste commands + config on startup.
+- **29 tools**: `get_project`, `list_components`, `list_themes`, `set_theme`, `set_window`, `set_meta`, `add_tab`, `update_tab`, `delete_tab`, `set_active_tab`, `add_element`, `update_element`, `delete_elements`, `duplicate_elements`, `move_elements`, `set_selection`, `set_variables`, `delete_variable`, `bind_variable`, `add_preset_animation`, `set_animations`, `set_sounds`, `set_preview`, `get_lua`, `export_zip`, `save_project_json`, `undo`, `redo`, `batch` (many calls in one undo step). Shared JSON schemas in `js/agent-schema.js` feed both the bridge and the copilot.
+- **Built-in copilot**: paste an Anthropic API key, or an OpenAI-compatible base URL + key (OpenAI, OpenRouter, a local server), and chat in the panel. Replies stream in, tool calls appear as inline chips, and the same activity feed + canvas flashes show the work. Keys stay in this browser's localStorage.
+- **Watching it work**: every touched element is selected, scrolled into view and flashes on the canvas; the Agent header shows a live "working · N calls" state with animated bars; the status bar / AI LED shows bridge + activity state. Agent edits land in undo history (a whole `batch` is one Ctrl/Cmd+Z).
+
 ### Look & feel
 - **46 theme presets** with original visual languages. The house theme is **Vanta** (warm ink + signal orange); the rest are inspired by the libraries above (Compkiller, Fluent, Gamesense, Luna, Neverlose, Obsidian, Tokyo, Informant, Abyss, Akiri, Atlas, Bracket, Center, Cerberus, Criminality, Discord, Elerium, Engo, Finity, Flux, GameSneeze, Hydra, Jan, Ligma, Linoria, Luminosity, Mercury, Octernal, Orion, PPHud, Pepsi, Rayfield, Shadow, Splix, Vanis, Venus, Void, Yun, XSX, … plus Hologram, Synthwave, Carbon, Prism, Midnight Ember), each with colour tokens, radius, glow, gradient angle and 10 font choices. Every token is editable.
 - **Window controls** — title, subtitle, footer, width/height, sidebar width, outer glow, gradient angle, background image, profile chip, search box, minimize/close buttons, accent line and the show/hide toggle key.
@@ -71,6 +79,56 @@ project.json       re-importable Vanta Studio project (ids stay stable)
 ![Guided tour](assets/screenshot-tour.png)
 
 Ten spotlight steps cover the palette, canvas gestures (selection box, drag-move, wheel zoom, pan), inspector, live preview, keyframe timeline, themes, variables, the menu bar and export. Navigate with the buttons, ← / → / Enter, or leave with Esc. First-run is automatic; replay via the **Tour** button or **Help → Guided tour**.
+
+## Connect Claude / MCP clients
+
+![Built-in copilot chat](assets/screenshot-chat.png)
+
+**1. Get the studio files on this machine and start the bridge** (Node 18+, no `npm install` needed):
+
+```bash
+git clone https://github.com/meteoritecontentman-lab/vanta-ui-studio
+cd vanta-ui-studio
+node mcp/vanta-mcp.mjs
+```
+
+The bridge prints its absolute path, the `claude mcp add` line, the `mcpServers` JSON for desktop clients and the health URL (`http://127.0.0.1:4877/health`), then listens on `ws://127.0.0.1:4877`.
+
+**2. Open the studio** — the deployed site (https://meteoritecontentman-lab.github.io/vanta-ui-studio/) or a local copy. It quietly links to the bridge on load; the title-bar **AI** button opens the Agent panel, where the header reads "MCP bridge linked". (If your browser blocks `ws://` from an https page, run the studio locally with `python3 -m http.server 8080` or allow insecure content for the site.)
+
+**3. Register the bridge with your AI client** — use the lines the bridge printed:
+
+```bash
+# Claude Code (from the repo folder; a .mcp.json is already included)
+claude mcp add vanta -- node "/absolute/path/to/vanta-ui-studio/mcp/vanta-mcp.mjs"
+```
+
+```json
+{
+  "mcpServers": {
+    "vanta": { "command": "node", "args": ["/absolute/path/to/vanta-ui-studio/mcp/vanta-mcp.mjs"] }
+  }
+}
+```
+Paste that JSON into Claude Desktop (`claude_desktop_config.json`), Cursor (`.cursor/mcp.json`), Windsurf and similar clients, then restart the client. Any MCP client that can run a stdio command works.
+
+**4. Ask for something** — e.g. "Build a Stats tab with a bar chart, a table and a profile card, then apply the Neverlose theme." Watch the Agent panel's **Activity** tab: each call lands with its args, timing and result; elements flash on the canvas and the inspector follows along. The bridge binds to `127.0.0.1` only and returns a clear error if the page is not open.
+
+Prefer no local setup? Open the Agent panel → **Connect → Built-in copilot**, paste an Anthropic key or an OpenAI-compatible endpoint + key, then use **Chat**. It runs the very same tools from the browser.
+
+### How the bridge works
+
+```
+MCP client (Claude Desktop / Claude Code / Cursor …)
+   │  JSON-RPC over stdio (newline-delimited)
+   ▼
+mcp/vanta-mcp.mjs  ──  ws://127.0.0.1:4877  ──▶  open Vanta Studio page
+   tools/list from js/agent-schema.js               js/agent-tools.js runs the call
+   tools/call → {type:"call", name, args}           against live state (undo-able)
+                                                    ← {type:"result", ok, result}
+```
+
+`mcp/vanta-mcp.mjs` is dependency-free (hand-rolled WebSocket server + MCP stdio loop). Diagnostics: `curl http://127.0.0.1:4877/health` shows whether a page is linked. Set `VANTA_MCP_PORT=4880` for another port (and enter the same `ws://` URL in Connect).
 
 ## Run it locally
 
@@ -135,9 +193,16 @@ The generated `README.md` covers the full API (`Win:On`, `Win:Config`, `Win:SetV
 index.html            app shell (title bar, menu bar, rails, ruled canvas, timeline, status bar, modals)
 css/style.css         layout + canvas component + live UI preview styles (base layer)
 css/studio.css        the workshop skin: ink palette, type, flat panels, rulers, status bar, tour, menus
+css/agent.css         Agent panel: activity feed, connect cards, chat
 js/app.js             palette, structure tree, tabs, zoom/pan, commands, context menu, modals, shortcuts
+js/agent.js           Agent panel: live activity feed, MCP bridge WebSocket client, copilot chat + streaming
+js/agent-tools.js     executes the 29 agent tools against live studio state (undo-able)
+js/agent-schema.js    shared tool schemas + system prompt + suggestions (browser + Node)
+js/agent-config.js    copilot settings kept in localStorage
 js/menubar.js         desktop-style menu bar (Project / Edit / View / UI / Help)
 js/tour.js            spotlight guided tour
+mcp/vanta-mcp.mjs     zero-dependency MCP stdio server + WebSocket bridge (127.0.0.1:4877)
+.mcp.json             Claude Code project config for the bridge
 js/state.js           project model, history (undo/redo), multi-selection & clipboard, localStorage, CRUD
 js/components.js      component registry: 34 definitions, defaults, inspector schema, style schema
 js/canvas.js          canvas renderer (edit + preview), marquee selection, drag & drop, preview interactions
@@ -164,9 +229,14 @@ LUAU=/path/to/luau node scripts/test-luau-smoke.mjs
                                      # runs standalone.lua against a mock Roblox API in the luau CLI:
                                      # builds every component type, fires clicks/toggles/drags/input/keybinds,
                                      # checks variable bindings and the runtime API
+npm run test:mcp                     # spawns mcp/vanta-mcp.mjs, speaks MCP over stdio and fakes the
+                                     # browser over WebSocket: handshake, tools/list, tool round-trips,
+                                     # page errors, concurrency, disconnect handling
 ```
 
 Both suites pass: the ZIP verifies clean, every generated Lua chunk compiles, and the runtime smoke test builds the full example interface plus one of every one of the 34 component types — exercising 17 bound controls including checkbox, radio group, segmented control, multi select, tag select, stepper, star rating, search, promo buttons and code-block copy, alongside buttons, toggles, sliders, dropdowns, colour pickers, text inputs, keybinds, notifications and window controls.
+
+Agent flows (headless Chrome + the real bridge + a mock OpenAI-compatible endpoint) cover: auto-linking to `ws://127.0.0.1:4877`, `get_project`, `set_theme`, `add_tab`, an 8-call `batch` build, `update_element`, `get_lua`, validation errors surfacing to the MCP client, the built-in copilot streaming a reply and executing `add_element` through its tool loop, undo via MCP, and the activity feed updating live.
 
 Browser flows (headless Chrome) cover: adding all 34 components via palette and component browser, wheel zoom, Space-drag pan, marquee selection, Shift-click multi-select, drag-move of selections, context menu, double-click quick edit, copy/paste/duplicate, timeline preset + keyframe editing, interactive preview of every new control with bound variables, menus, export ZIP download, JSON round trip, autosave reload and the full guided tour.
 

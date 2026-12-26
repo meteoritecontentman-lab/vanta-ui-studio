@@ -176,9 +176,26 @@ export function commit(label, fn, opts = {}) {
   const { kinds = ['canvas', 'structure', 'inspector', 'timeline'], coalesce = '', history = true } = opts;
   const before = snapshot();
   fn(state.project);
-  if (history) pushUndo(before, coalesce || label);
+  if (history && !historyGroupOpen) pushUndo(before, coalesce || label);
   saveLocal();
   emit(...kinds);
+}
+
+// Agent batches collapse into one undo step.
+let historyGroupOpen = false;
+let historyGroupSnap = null;
+export function beginHistoryGroup() {
+  historyGroupSnap = snapshot();
+  historyGroupOpen = true;
+}
+export function endHistoryGroup(label = 'Agent batch') {
+  historyGroupOpen = false;
+  if (historyGroupSnap && snapshot() !== historyGroupSnap) {
+    pushUndo(historyGroupSnap, label);
+    saveLocal();
+    emit('structure');
+  }
+  historyGroupSnap = null;
 }
 
 function pushUndo(snap, key) {

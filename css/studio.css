@@ -693,3 +693,10 @@ kbd.k, .menubar-hints kbd {
 
 /* quieter window-selected ring (the window is selected by default for its settings) */
 .app-window.sel-window .app-shell { outline: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 4px; }
+
+/* elements touched by an agent pulse briefly */
+.el.agent-flash { outline: 2px solid var(--s-accent) !important; outline-offset: 3px; animation: agentFlash 1.3s ease; z-index: 9; }
+@keyframes agentFlash {
+  0% { box-shadow: 0 0 0 0 rgba(255, 92, 28, 0.55); }
+  100% { box-shadow: 0 0 0 16px rgba(255, 92, 28, 0); }
+}

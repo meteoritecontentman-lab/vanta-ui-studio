@@ -3,9 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Vanta Studio — browser-based designer for Roblox script-hub UIs. Static site: open index.html or serve with any static server.",
+  "description": "Vanta Studio — browser-based designer for Roblox user interfaces. Static site + local MCP bridge for AI agents.",
   "scripts": {
     "serve": "python3 -m http.server 8080",
-    "test": "node scripts/test-export.mjs"
+    "mcp": "node mcp/vanta-mcp.mjs",
+    "test": "node scripts/test-export.mjs",
+    "test:mcp": "node scripts/test-mcp.mjs",
+    "test:luau": "node scripts/test-luau-smoke.mjs"
   }
 }

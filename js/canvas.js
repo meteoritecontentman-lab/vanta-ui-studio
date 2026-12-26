@@ -1195,10 +1195,27 @@ export function initCanvasEvents() {
   host.addEventListener('dragleave', onDragLeave);
   host.addEventListener('drop', onDrop);
   host.addEventListener('dragend', onDragEnd);
+  window.addEventListener('vanta:agent-focus', (e) => flashElements(e.detail?.ids || []));
 }
 
 export function elementDom(id) {
   return document.querySelector(`#app-window .el[data-id="${CSS.escape(id)}"]`);
+}
+
+/** Highlight elements an agent just touched and scroll them into view. */
+export function flashElements(ids = []) {
+  if (!Array.isArray(ids) || !ids.length) return;
+  requestAnimationFrame(() => {
+    for (const id of ids.slice(0, 40)) {
+      const dom = document.querySelector(`#app-window .el[data-id="${CSS.escape(id)}"]`);
+      if (!dom) continue;
+      dom.classList.remove('agent-flash');
+      void dom.offsetWidth;
+      dom.classList.add('agent-flash');
+      try { dom.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch { /* ignore */ }
+      setTimeout(() => dom.classList.remove('agent-flash'), 1500);
+    }
+  });
 }
 
 export function targetDomFor(node, kind) {

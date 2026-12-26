@@ -8,12 +8,14 @@ import {
 } from './state.js';
 import { COMPONENTS, COMPONENT_LIST, GROUPS, elementLabel } from './components.js';
 import { THEME_PRESETS } from './presets.js';
+import { TOOL_DEFS } from './agent-schema.js';
 import { icon } from './icons.js';
 import { renderCanvas, initCanvasEvents, enterPreview, exitPreview } from './canvas.js';
 import { renderInspector, initInspector } from './inspector.js';
 import { renderTimeline, initTimeline } from './timeline.js';
 import { initMenubar, renderMenubar, closeMenus } from './menubar.js';
 import { startTour, TOUR_SEEN_KEY } from './tour.js';
+import { initAgent, toggleAgentPanel, isAgentOpen, agentStatus } from './agent.js';
 import { makeZip, downloadBlob } from './zip.js';
 import {
   exportBundle, bundleSummary, generateSpecLua, generateMainLua, generateStandaloneLua, generateReadme, generateHostingPage,
@@ -448,7 +450,8 @@ function runCommand(cmd, arg) {
     case 'zoom-out': zoomBy(1 / 1.15); break;
     case 'zoom-fit': fitZoom(); break;
     case 'zoom-100': setZoom(1); break;
-    case 'toggle-preview': togglePreview(); break;
+    case 'toggle-preview': togglePreview(arg === undefined ? undefined : (arg === true || arg === 'true')); break;
+    case 'toggle-agent': toggleAgentPanel(); break;
     case 'preview-off': setPreviewUi(false); break;
     case 'toggle-timeline': state.ui.timelineOpen = !state.ui.timelineOpen; if ($('timeline-drawer')) renderTimeline(); renderMenubar(); if (!state.ui.preview) requestAnimationFrame(fitZoom); break;
     case 'toggle-left': state.ui.leftCollapsed = !state.ui.leftCollapsed; applyRails(); renderMenubar(); requestAnimationFrame(fitZoom); break;
@@ -840,6 +843,13 @@ end)</pre>
       </ul>
       <h3>Sounds & themes</h3>
       <p><b>UI → Sounds</b> sets one Roblox asset ID per slot (hover, click, toggle on/off, open, close, notification, error, success). Pick from the built-in library or paste any Roblox audio ID; the play button previews a synthesised tone in the browser, the runtime plays the real asset through <code>SoundService</code>. <b>UI → Theme</b> offers ${Object.keys(THEME_PRESETS).length} presets (Vanta, Aurora Glass, Compkiller, Fluent, Gamesense, Luna, Neverlose, Obsidian, Tokyo, Informant, Abyss, Akiri, Atlas, Bracket, Center, Cerberus, Criminality, Discord, Elerium, Engo, Finity, Flux, GameSneeze, Hydra, Jan, Ligma, Linoria, Luminosity, Mercury, Octernal, Orion, PPHud, Pepsi, Rayfield, Shadow, Splix, Vanis, Venus, Void, Yun, XSX, Hologram, Synthwave, Carbon, Prism, Midnight Ember) with every colour token, radius, glow, gradient angle and font editable.</p>
+      <h3>Agent — connect Claude, MCP clients or use the built-in copilot</h3>
+      <p>The <b>AI</b> button in the title bar opens the Agent panel: a live activity feed, connection settings and a chat. Every tool call an AI makes appears there in real time and the touched elements flash on the canvas.</p>
+      <ul>
+        <li><b>MCP bridge</b> (Connect → MCP bridge): run <code>node mcp/vanta-mcp.mjs</code> from the studio repo (Node 18+), then register it with Claude Desktop, Claude Code, Cursor, Windsurf or any MCP client — the bridge prints the exact command and JSON to paste. The page links to <code>ws://127.0.0.1:4877</code> automatically; the repo already contains a <code>.mcp.json</code> for Claude Code. ${TOOL_DEFS.length} tools: read the project, add tabs and elements, edit props and styles, bind variables, add keyframe animations, set themes and sounds, run batches as one undo step, read generated Lua, export ZIP.</li>
+        <li><b>Built-in copilot</b> (Connect → Built-in copilot): paste an Anthropic API key or an OpenAI-compatible base URL + key (OpenAI, OpenRouter, a local server). The model streams its reply and calls the same tools from the Chat tab. Keys live in this browser's localStorage only and are sent straight to the endpoint you configure.</li>
+        <li><b>Safety of state:</b> agent edits go through the same undo history as your own (Ctrl/Cmd+Z reverts a batch); everything stays UI-only — the tools cannot write game logic, only interface code and handler stubs.</li>
+      </ul>
       <h3>Interactive preview</h3>
       <p>“Interactive preview” (canvas toolbar, or <b>View</b> menu) makes the canvas behave like the runtime: toggles and checkboxes flip, sliders drag, dropdowns and multi-selects open, radio and segmented options switch, tags toggle, steppers step, star ratings rate, keybinds capture your next key, colour swatches open your OS picker, buttons fire click animations and open / loop timelines run. The live-variables strip under the window shows bound values changing.</p>
       <h3>Export & hosting</h3>
@@ -1011,6 +1021,7 @@ function initShortcuts() {
       if (modalOpen()) { closeModal(); return; }
       if (state.ui.preview) { togglePreview(false); return; }
       if (typing) { e.target.blur(); return; }
+      if (isAgentOpen()) { toggleAgentPanel(false); return; }
       deselect();
       return;
     }
@@ -1081,6 +1092,14 @@ function boot() {
   initInspector();
   initTimeline();
   initShortcuts();
+  initAgent();
+  bindOptional('btn-agent', 'click', () => toggleAgentPanel());
+  window.addEventListener('vanta:agent-status', (e) => {
+    const st = e.detail || agentStatus();
+    const led = $('agent-led'), btn = $('btn-agent');
+    if (led) { led.classList.toggle('on', !!(st.bridge || st.apiKey)); led.classList.toggle('busy', !!st.busy); }
+    if (btn) btn.classList.toggle('agent-on', !!st.open);
+  });
 
   applyRails();
   renderPalette();
